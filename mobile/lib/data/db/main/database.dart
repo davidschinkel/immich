@@ -160,7 +160,7 @@ class Drift extends $Drift {
   }
 
   @override
-  int get schemaVersion => 39;
+  int get schemaVersion => 40;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -391,6 +391,9 @@ class Drift extends $Drift {
               },
               from38To39: (m, v39) async {
                 await m.addColumn(v39.localAssetEntity, v39.localAssetEntity.size);
+              },
+              from39To40: (m, v40) async {
+                await m.addColumn(v40.partnerEntity, v40.partnerEntity.allowDelete);
               },
             ),
           );
