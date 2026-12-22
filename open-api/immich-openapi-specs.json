@@ -27136,6 +27136,10 @@
       "PartnerResponseDto": {
         "description": "Partner response",
         "properties": {
+          "allowDelete": {
+            "description": "Allow partner to delete assets",
+            "type": "boolean"
+          },
           "avatarColor": {
             "$ref": "#/components/schemas/UserAvatarColor"
           },
@@ -27200,14 +27204,15 @@
       },
       "PartnerUpdateDto": {
         "properties": {
+          "allowDelete": {
+            "description": "Allow partner to delete assets",
+            "type": "boolean"
+          },
           "inTimeline": {
             "description": "Show partner assets in timeline",
             "type": "boolean"
           }
         },
-        "required": [
-          "inTimeline"
-        ],
         "type": "object"
       },
       "PasskeyAuthenticationFinishDto": {
@@ -34804,6 +34809,10 @@
       },
       "SyncPartnerV1": {
         "properties": {
+          "allowDelete": {
+            "description": "Allow partner to delete assets",
+            "type": "boolean"
+          },
           "inTimeline": {
             "description": "In timeline",
             "type": "boolean"
@@ -34822,6 +34831,7 @@
           }
         },
         "required": [
+          "allowDelete",
           "inTimeline",
           "sharedById",
           "sharedWithId"

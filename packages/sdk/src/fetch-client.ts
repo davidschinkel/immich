@@ -2142,6 +2142,8 @@ export type OAuthCallbackDto = {
     url: string;
 };
 export type PartnerResponseDto = {
+    /** Allow partner to delete assets */
+    allowDelete?: boolean;
     avatarColor: UserAvatarColor;
     /** User email */
     email: string;
@@ -2161,8 +2163,10 @@ export type PartnerCreateDto = {
     sharedWithId: string;
 };
 export type PartnerUpdateDto = {
+    /** Allow partner to delete assets */
+    allowDelete?: boolean;
     /** Show partner assets in timeline */
-    inTimeline: boolean;
+    inTimeline?: boolean;
 };
 export type PasskeyResponseDto = {
     /** Creation date */
@@ -4014,6 +4018,8 @@ export type SyncPartnerDeleteV1 = {
     sharedWithId: string;
 };
 export type SyncPartnerV1 = {
+    /** Allow partner to delete assets */
+    allowDelete: boolean;
     /** In timeline */
     inTimeline: boolean;
     /** Shared by ID */
