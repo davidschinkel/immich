@@ -1,16 +1,24 @@
-# Offene Punkte — Fork-Infrastruktur allowDelete
+# Offene Punkte — Fork-Infrastruktur (allowDelete + Editor-Feature)
 
-Stand: infra committed, noch **nicht** auf den Fork gepusht. Reihenfolge der Erledigung von oben nach unten.
+Stand: Infra ist auf dem **Default-Branch `main` des Forks** gepusht (`05bab7171`),
+Feature-Branches liegen ebenfalls auf dem Fork. Erledigte Punkte abgehakt.
 
 ## Setup / Inbetriebnahme
 
-- [ ] Infra auf den **Default-Branch des Forks** pushen (`.github/workflows/fork-*.yml` + `fork-infra/`) — nur dort laufen geplante Workflows. Lokal liegen sie auf `feature/partner-delete-permission`.
-- [ ] Image-Owner in `fork-infra/docker-compose.override.yml` prüfen/anpassen (`ghcr.io/<github-owner>/immich-server:fork-latest`).
-- [ ] Keystore anlegen (`keytool -genkeypair ... -alias immich-fork`) + 4 Secrets im Fork setzen: `ANDROID_KEYSTORE_B64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `ANDROID_STORE_PASSWORD`.
-- [ ] Erstlauf manuell starten: Workflow `fork-build.yml` → `workflow_dispatch` mit `upstream_tag` (z. B. aktuelles Release) — validiert Patch-apply, Tests, Image-Push, APK-Release.
+- [x] Infra auf den **Default-Branch des Forks** pushen (`.github/workflows/fork-*.yml` + `fork-infra/`) — erledigt: `git push origin fork-infra:main` (`05bab7171` auf `main` von `davidschinkel/immich`). Geplante Workflows laufen dort.
+- [x] Image-Owner in `fork-infra/docker-compose.override.yml` geprüft: `ghcr.io/davidschinkel/immich-server:fork-latest` — passt zu `github.com/davidschinkel/immich`.
+- [ ] Keystore anlegen (`keytool -genkeypair ... -alias immich-fork`) + 4 Secrets im Fork setzen (Settings → Secrets → Actions): `ANDROID_KEYSTORE_B64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `ANDROID_STORE_PASSWORD`.
+- [ ] Erstlauf manuell starten: Workflow `fork-build.yml` → "Run workflow" (`workflow_dispatch`) mit `upstream_tag` (z. B. aktuelles Release) — validiert Patch-apply, Tests, Image-Push, APK-Release.
 - [ ] LXC: `docker-compose.override.yml` neben die bestehende Compose legen (z. B. `/opt/immich/`), `IMMICH_VERSION=vX.Y.Z` in `.env` setzen (ML-Image), dann `docker compose pull && docker compose up -d`.
 - [ ] Beide Android-Handys: Obtainium installieren, App auf GitHub-Release `apk-<tag>-fork` zeigen lassen (Auto-Update).
 - [ ] Erster produktiver Test: user2 löscht Foto von user1 (Web + APK), eigener Papierkorb-Verhalten gegenprüfen.
+
+## Branches im Fork
+
+- `main` = upstream + `fork-infra/` (Workflows, Patch, Doku) — **ohne** Feature-Code, damit der Patch in CI sauber auf `upstream/main` applied.
+- `feature/partner-delete-permission` = allowDelete-Feature (Server/Web/Mobile) + Infra-Commit.
+- `feature/external-editor-google-photos` = "Edit in Google Photos" in der Mobile-App (eigener Branch, baut auf dem Feature-Branch auf). **Noch nicht im Build-Workflow verdrahtet** — siehe nächster Punkt.
+- [ ] Editor-Feature in den Fork-Build aufnehmen: entweder eigenen Workflow-Tag/Parameter für den Branch, oder Branch in `feature/partner-delete-permission` mergen, sobald das Feature produktiv laufen soll. Patch `allow-delete.patch` dann entsprechend neu erzeugen (und ggf. zweiter Patch fürs Editor-Feature).
 
 ## Laufender Betrieb
 
@@ -22,7 +30,7 @@ Stand: infra committed, noch **nicht** auf den Fork gepusht. Reihenfolge der Erl
 ## Feature-Branch / Upstream
 
 - [ ] `feature/partner-delete-permission` **nicht** zu immich-app/immich pushen — Sharing ist feature-freeze (Bugfixes only, Issue immich-app/immich#12614). MR wurde bereits abgelehnt.
-- [ ] Offene Testlücken im Feature selbst: keine e2e-Tests, keine Mobile-Unit-Tests für das neue Code (Server-Unit- und Medium-Tests laufen grün).
+- [ ] Offene Testlücken: keine e2e-/Mobile-Unit-Tests für die Features (Server-Unit- und Medium-Tests laufen grün). Editor-Feature im Emulator manuell getestet (ACTION_EDIT → Google Photos PhotoEditorActivity öffnet; Write-Grant auf MediaStore-URI kann auf API-30-Emulator einen System-Dialog zeigen — auf echten Geräten mit eigenem MediaStore-Eintrag nicht).
 
 ## Betrieb/Stack (zur Erinnerung)
 
