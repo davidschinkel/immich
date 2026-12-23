@@ -1,0 +1,33 @@
+name: fork-sync-upstream
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Re-apply allow-delete patch on latest upstream main
+        run: |
+          cp -r fork-infra /tmp/fork-infra
+          git remote add upstream https://github.com/immich-app/immich.git
+          git fetch upstream main
+          git checkout -B feature/partner-delete-permission upstream/main
+          git apply /tmp/fork-infra/allow-delete.patch
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "chore(fork): re-apply allow-delete patch on upstream main" || true
+          git push --force-with-lease origin feature/partner-delete-permission
+      - name: Check whether upstream implemented allowDelete
+        run: |
+          git fetch upstream main
+          if git grep -q "allowDelete" upstream/main -- server/src/dtos/partner.dto.ts server/src/repositories/access.repository.ts server/src/utils/access.ts; then
+            echo "::warning::upstream main now contains allowDelete - the fork can likely be retired"
+          fi
