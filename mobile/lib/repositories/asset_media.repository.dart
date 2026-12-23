@@ -24,7 +24,7 @@ import 'package:share_plus/share_plus.dart';
 
 /// A file staged for the share sheet. [tempEntity] is the temp file or
 /// directory to delete afterwards, null when [file] is a gallery original.
-typedef _ShareFile = ({File file, FileSystemEntity? tempEntity, String displayName});
+typedef StagedFile = ({File file, FileSystemEntity? tempEntity, String displayName});
 
 final assetMediaRepositoryProvider = Provider(
   (ref) => AssetMediaRepository(ref.watch(nativeSyncApiProvider), ref.watch(storageRepositoryProvider)),
@@ -152,7 +152,7 @@ class AssetMediaRepository {
 
   bool _isCancelled(Completer<void>? cancelCompleter) => cancelCompleter?.isCompleted ?? false;
 
-  Future<_ShareFile?> _getLocalOriginalShareFile(BaseAsset asset, String localId, String displayName) async {
+  Future<StagedFile?> _getLocalOriginalShareFile(BaseAsset asset, String localId, String displayName) async {
     final file = await _storageRepository.getFileForAsset(localId);
     if (file == null) {
       _log.warning("Local original file not found for sharing: $asset");
@@ -162,7 +162,7 @@ class AssetMediaRepository {
     return (file: file, tempEntity: CurrentPlatform.isIOS ? file : null, displayName: displayName);
   }
 
-  Future<_ShareFile?> _downloadRemoteShareFile({
+  Future<StagedFile?> _downloadRemoteShareFile({
     required String taskId,
     required String url,
     required String displayName,
@@ -206,7 +206,7 @@ class AssetMediaRepository {
     return null;
   }
 
-  Future<_ShareFile?> _getRemoteOriginalShareFile(
+  Future<StagedFile?> _getRemoteOriginalShareFile(
     BaseAsset asset,
     String remoteId, {
     required String displayName,
@@ -222,7 +222,7 @@ class AssetMediaRepository {
     );
   }
 
-  Future<_ShareFile?> _getRemotePreviewShareFile(
+  Future<StagedFile?> _getRemotePreviewShareFile(
     BaseAsset asset,
     String remoteId, {
     required String displayName,
@@ -238,7 +238,7 @@ class AssetMediaRepository {
     );
   }
 
-  Future<_ShareFile?> _getOriginalShareFile(
+  Future<StagedFile?> _getOriginalShareFile(
     BaseAsset asset, {
     required String displayName,
     Completer<void>? cancelCompleter,
@@ -264,7 +264,18 @@ class AssetMediaRepository {
     );
   }
 
-  Future<_ShareFile?> _getPreviewShareFile(
+  Future<StagedFile?> stageOriginalForExternalEdit(BaseAsset asset) {
+    return _getOriginalShareFile(asset, displayName: _getOriginalShareFilename(asset), onProgress: (_) {});
+  }
+
+  Future<void> cleanupStagedFile(StagedFile staged) async {
+    final tempEntity = staged.tempEntity;
+    if (tempEntity != null) {
+      await cleanupTempFiles([tempEntity]);
+    }
+  }
+
+  Future<StagedFile?> _getPreviewShareFile(
     BaseAsset asset, {
     required String displayName,
     Completer<void>? cancelCompleter,
@@ -299,7 +310,7 @@ class AssetMediaRepository {
   /// receivers only see the on-disk filename, and a name already taken in the
   /// batch gets the first free ` (n)` suffix because gallery originals cannot
   /// be renamed.
-  Future<void> _resolveShareFiles(List<_ShareFile> files) async {
+  Future<void> _resolveShareFiles(List<StagedFile> files) async {
     final usedNames = {
       for (final shareFile in files)
         if (shareFile.tempEntity is! Directory) p.basename(shareFile.file.path),
@@ -329,7 +340,7 @@ class AssetMediaRepository {
     Completer<void>? cancelCompleter,
     void Function(double progress)? onAssetDownloadProgress,
   }) async {
-    final shareFiles = <_ShareFile>[];
+    final shareFiles = <StagedFile>[];
     final tempFiles = <FileSystemEntity>[];
     final totalAssets = assets.length;
     var processedAssets = 0;
