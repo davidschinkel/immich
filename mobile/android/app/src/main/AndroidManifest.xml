@@ -190,6 +190,7 @@
 
 
   <queries>
+    <package android:name="com.google.android.apps.photos" />
     <intent>
       <action android:name="android.intent.action.VIEW" />
       <data android:scheme="https" />
