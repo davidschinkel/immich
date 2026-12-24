@@ -1,3 +1,133 @@
+diff --git a/.github/workflows/fork-build.yml b/.github/workflows/fork-build.yml
+new file mode 100644
+index 000000000..e89657847
+--- /dev/null
++++ b/.github/workflows/fork-build.yml
+@@ -0,0 +1,85 @@
++name: fork-build
++
++on:
++  schedule:
++    - cron: "0 8 * * 0"
++  workflow_dispatch:
++    inputs:
++      upstream_tag:
++        description: "Upstream release tag (empty = latest)"
++        required: false
++        default: ""
++
++permissions:
++  contents: write
++  packages: write
++
++concurrency:
++  group: fork-build
++  cancel-in-progress: true
++
++jobs:
++  build:
++    runs-on: ubuntu-latest
++    outputs:
++      upstream_tag: ${{ steps.meta.outputs.tag }}
++    steps:
++      - uses: actions/checkout@v4
++        with:
++          fetch-depth: 0
++      - id: meta
++        name: Resolve upstream tag and apply patch
++        run: |
++          git remote add upstream https://github.com/immich-app/immich.git
++          git fetch upstream --tags
++          TAG="${{ inputs.upstream_tag }}"
++          if [ -z "$TAG" ]; then
++            TAG=$(git ls-remote --tags upstream | sed 's|.*refs/tags/||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
++          fi
++          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
++          cp -r fork-infra /tmp/fork-infra
++          git checkout -B "build/$TAG" "$TAG"
++          git apply /tmp/fork-infra/allow-delete.patch
++      - uses: jdx/mise-action@v2
++      - name: Install root toolchain
++        run: mise install
++      - name: Server dependencies, codegen and build
++        run: |
++          mise //server:install
++          mise //server:build
++          mise //:open-api
++          mise //server:sql
++          mise //:i18n:format-fix
++      - name: Server unit tests
++        run: mise //server:test -- src/services/partner.service.spec.ts src/services/asset.service.spec.ts
++      - name: Web type check
++        run: mise //web:check
++      - uses: docker/setup-buildx-action@v3
++      - uses: docker/login-action@v3
++        with:
++          username: ${{ github.repository_owner }}
++          password: ${{ secrets.GITHUB_TOKEN }}
++      - name: Build and push patched server image
++        run: |
++          docker buildx build --push --platform linux/amd64 \
++            -t "ghcr.io/${{ github.repository_owner }}/immich-server:${{ steps.meta.outputs.tag }}-fork" \
++            -t "ghcr.io/${{ github.repository_owner }}/immich-server:fork-latest" \
++            -f server/Dockerfile .
++      - name: Build signed Android APK
++        working-directory: mobile
++        env:
++          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
++          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
++          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
++          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
++        run: |
++          mise install
++          echo "$ANDROID_KEYSTORE_B64" | base64 -d > android/app/upload-keystore.jks
++          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n' "$ANDROID_STORE_PASSWORD" "$ANDROID_KEY_PASSWORD" "$ANDROID_KEY_ALIAS" > android/key.properties
++          mise exec -- flutter build apk --release --split-per-abi
++      - name: Publish APK release
++        uses: softprops/action-gh-release@v2
++        with:
++          tag_name: "apk-${{ steps.meta.outputs.tag }}-fork"
++          name: "Immich fork APK (upstream ${{ steps.meta.outputs.tag }})"
++          files: mobile/build/app/outputs/flutter-apk/*.apk
+diff --git a/.github/workflows/fork-sync-upstream.yml b/.github/workflows/fork-sync-upstream.yml
+new file mode 100644
+index 000000000..c9b4edab5
+--- /dev/null
++++ b/.github/workflows/fork-sync-upstream.yml
+@@ -0,0 +1,33 @@
++name: fork-sync-upstream
++
++on:
++  schedule:
++    - cron: "0 6 * * *"
++  workflow_dispatch:
++
++permissions:
++  contents: write
++
++jobs:
++  sync:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++        with:
++          fetch-depth: 0
++      - name: Re-apply allow-delete patch on latest upstream main
++        run: |
++          cp -r fork-infra /tmp/fork-infra
++          git remote add upstream https://github.com/immich-app/immich.git
++          git fetch upstream main
++          git checkout -B feature/partner-delete-permission upstream/main
++          git apply /tmp/fork-infra/allow-delete.patch
++          git add -A
++          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "chore(fork): re-apply allow-delete patch on upstream main" || true
++          git push --force-with-lease origin feature/partner-delete-permission
++      - name: Check whether upstream implemented allowDelete
++        run: |
++          git fetch upstream main
++          if git grep -q "allowDelete" upstream/main -- server/src/dtos/partner.dto.ts server/src/repositories/access.repository.ts server/src/utils/access.ts; then
++            echo "::warning::upstream main now contains allowDelete - the fork can likely be retired"
++          fi
 diff --git a/i18n/en.json b/i18n/en.json
 index e8e4748e8..41d0dc734 100644
 --- a/i18n/en.json
@@ -4729,22 +4859,47 @@ index 99678c42d..c5db6c1cb 100644
      asset,
    };
 diff --git a/web/src/routes/(user)/partners/[userId]/[[photos=photos]]/[[assetId=id]]/+page.svelte b/web/src/routes/(user)/partners/[userId]/[[photos=photos]]/[[assetId=id]]/+page.svelte
-index 9fac340e4..46ac8e19f 100644
+index 9fac340e4..b3266745a 100644
 --- a/web/src/routes/(user)/partners/[userId]/[[photos=photos]]/[[assetId=id]]/+page.svelte
 +++ b/web/src/routes/(user)/partners/[userId]/[[photos=photos]]/[[assetId=id]]/+page.svelte
-@@ -2,6 +2,7 @@
+@@ -2,8 +2,10 @@
    import ControlAppBar from '#lib/components/shared-components/ControlAppBar.svelte';
    import AssetSelectControlBar from '#lib/components/timeline/AssetSelectControlBar.svelte';
    import Timeline from '#lib/components/timeline/Timeline.svelte';
 +  import DeleteAssetsAction from '#lib/components/timeline/actions/DeleteAssetsAction.svelte';
    import DownloadAction from '#lib/components/timeline/actions/DownloadAction.svelte';
    import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
++  import { TimelineManager } from '#lib/managers/timeline-manager/timeline-manager.svelte.ts';
    import { createPreloadedQuery } from '#lib/queries/client.ts';
-@@ -39,6 +40,7 @@
+   import { getUserQuery } from '#lib/queries/user.query.ts';
+   import { Route } from '#lib/route.ts';
+@@ -17,6 +19,8 @@
+ 
+   let { params }: PageProps = $props();
+ 
++  let timelineManager = $state<TimelineManager>() as TimelineManager;
++
+   const query = createPreloadedQuery(() => getUserQuery(params.userId));
+   const partner = $derived(query.data);
+ 
+@@ -28,7 +32,7 @@
+ </script>
+ 
+ <main class="relative h-dvh overflow-hidden px-2 pt-(--navbar-height) max-md:pt-(--navbar-height-md) md:px-6">
+-  <Timeline enableRouting={true} {options} assetInteraction={assetMultiSelectManager} />
++  <Timeline enableRouting={true} bind:timelineManager {options} assetInteraction={assetMultiSelectManager} />
+ </main>
+ 
+ {#if assetMultiSelectManager.selectionActive}
+@@ -39,6 +43,11 @@
      <ActionButton action={Actions.CreateSharedLink} />
      <ActionButton action={Actions.AddToAlbum} />
      <DownloadAction />
-+    <DeleteAssetsAction includePartnerAssets onAssetDelete={() => assetMultiSelectManager.clear()} />
++    <DeleteAssetsAction
++      includePartnerAssets
++      onAssetDelete={(assetIds) => timelineManager.removeAssets(assetIds)}
++      onUndoDelete={(assets) => timelineManager.upsertAssets(assets)}
++    />
    </AssetSelectControlBar>
  {:else}
    <ControlAppBar backIcon={mdiArrowLeft} onClose={() => goto(Route.sharing())}>
