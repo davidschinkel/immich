@@ -5,6 +5,7 @@
   import DeleteAssetsAction from '#lib/components/timeline/actions/DeleteAssetsAction.svelte';
   import DownloadAction from '#lib/components/timeline/actions/DownloadAction.svelte';
   import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
+  import { TimelineManager } from '#lib/managers/timeline-manager/timeline-manager.svelte.ts';
   import { createPreloadedQuery } from '#lib/queries/client.ts';
   import { getUserQuery } from '#lib/queries/user.query.ts';
   import { Route } from '#lib/route.ts';
@@ -18,6 +19,8 @@
 
   let { params }: PageProps = $props();
 
+  let timelineManager = $state<TimelineManager>() as TimelineManager;
+
   const query = createPreloadedQuery(() => getUserQuery(params.userId));
   const partner = $derived(query.data);
 
@@ -29,7 +32,7 @@
 </script>
 
 <main class="relative h-dvh overflow-hidden px-2 pt-(--navbar-height) max-md:pt-(--navbar-height-md) md:px-6">
-  <Timeline enableRouting={true} {options} assetInteraction={assetMultiSelectManager} />
+  <Timeline enableRouting={true} bind:timelineManager {options} assetInteraction={assetMultiSelectManager} />
 </main>
 
 {#if assetMultiSelectManager.selectionActive}
@@ -40,7 +43,11 @@
     <ActionButton action={Actions.CreateSharedLink} />
     <ActionButton action={Actions.AddToAlbum} />
     <DownloadAction />
-    <DeleteAssetsAction includePartnerAssets onAssetDelete={() => assetMultiSelectManager.clear()} />
+    <DeleteAssetsAction
+      includePartnerAssets
+      onAssetDelete={(assetIds) => timelineManager.removeAssets(assetIds)}
+      onUndoDelete={(assets) => timelineManager.upsertAssets(assets)}
+    />
   </AssetSelectControlBar>
 {:else}
   <ControlAppBar backIcon={mdiArrowLeft} onClose={() => goto(Route.sharing())}>
