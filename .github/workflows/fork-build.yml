@@ -28,18 +28,23 @@ jobs:
         with:
           fetch-depth: 0
       - id: meta
-        name: Resolve upstream tag and apply patch
+        name: Resolve upstream tag and apply feature branch
+        env:
+          UPSTREAM_TAG: ${{ inputs.upstream_tag }}
+          FEATURE_BRANCH: feature/partner-delete-permission
         run: |
           git remote add upstream https://github.com/immich-app/immich.git
           git fetch upstream --tags
-          TAG="${{ inputs.upstream_tag }}"
+          git fetch origin "refs/heads/$FEATURE_BRANCH:refs/remotes/origin/$FEATURE_BRANCH"
+          TAG="$UPSTREAM_TAG"
           if [ -z "$TAG" ]; then
             TAG=$(git ls-remote --tags upstream | sed 's|.*refs/tags/||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          cp -r fork-infra /tmp/fork-infra
+          git diff --binary upstream/main "origin/$FEATURE_BRANCH" -- i18n mobile open-api packages/sdk server web > /tmp/allow-delete.patch
+          test -s /tmp/allow-delete.patch
           git checkout -B "build/$TAG" "$TAG"
-          git apply /tmp/fork-infra/allow-delete.patch
+          git apply /tmp/allow-delete.patch
       - uses: jdx/mise-action@v2
       - name: Install root toolchain
         run: mise install
@@ -74,6 +79,8 @@ jobs:
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
         run: |
           mise install
+          mise //mobile:install
+          mise //mobile:codegen
           echo "$ANDROID_KEYSTORE_B64" | base64 -d > android/app/upload-keystore.jks
           printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n' "$ANDROID_STORE_PASSWORD" "$ANDROID_KEY_PASSWORD" "$ANDROID_KEY_ALIAS" > android/key.properties
           mise exec -- flutter build apk --release --split-per-abi

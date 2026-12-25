@@ -15,16 +15,16 @@ Feature-Branches liegen ebenfalls auf dem Fork. Erledigte Punkte abgehakt.
 
 ## Branches im Fork
 
-- `main` = upstream + `fork-infra/` (Workflows, Patch, Doku) — **ohne** Feature-Code, damit der Patch in CI sauber auf `upstream/main` applied.
-- `feature/partner-delete-permission` = allowDelete-Feature (Server/Web/Mobile) + Infra-Commit.
+- `main` = upstream + `fork-infra/` (Workflows und Doku) — **ohne** Feature-Code.
+- `feature/partner-delete-permission` = maßgeblicher Feature-Branch (Server/Web/Mobile) + Infra-Commit; wird täglich auf `upstream/main` rebased.
 - `feature/external-editor-google-photos` = "Edit in Google Photos" in der Mobile-App (eigener Branch, baut auf dem Feature-Branch auf). **Noch nicht im Build-Workflow verdrahtet** — siehe nächster Punkt.
-- [ ] Editor-Feature in den Fork-Build aufnehmen: entweder eigenen Workflow-Tag/Parameter für den Branch, oder Branch in `feature/partner-delete-permission` mergen, sobald das Feature produktiv laufen soll. Patch `allow-delete.patch` dann entsprechend neu erzeugen (und ggf. zweiter Patch fürs Editor-Feature).
+- [ ] Editor-Feature in den Fork-Build aufnehmen: entweder eigenen Workflow-Tag/Parameter für den Branch, oder Branch in `feature/partner-delete-permission` mergen, sobald das Feature produktiv laufen soll.
 
 ## Laufender Betrieb
 
-- [ ] Bei jeder Änderung am Feature-Code **vor dem Push** den Patch neu erzeugen:
-  `git add -N .; git diff --text $(git merge-base main HEAD) -- . ':(exclude)open-api' ':(exclude)packages/sdk' ':(exclude)mobile/generated' ':(exclude)mobile/lib/generated' ':(exclude)server/src/queries' ':(exclude)server/dist' ':(exclude)fork-infra' > fork-infra/allow-delete.patch; git reset -q`
-- [ ] Sync-Workflow beobachten: schlägt `git apply` fehl → Konflikt mit Upstream (Alarm, Patch manuell rebasen).
+- [ ] Sync-Workflow beobachten: bei Rebase-Konflikten den Feature-Branch manuell auf den aktuellen Upstream rebasen; danach Drift-Codegen (`mise //mobile:codegen:drift:migration`) und Migrationstest ausführen.
+- [ ] Drift-Schema-Versionen bei echten Schemaänderungen fortlaufend vergeben und Snapshot neu erzeugen; keine künstlich hohe Versionsnummer verwenden.
+- [ ] Der Build-Workflow erzeugt den Feature-Diff direkt aus `feature/partner-delete-permission`; keine Patch-Datei manuell pflegen.
 - [ ] Fork abschaffen, sobald `allowDelete` in `upstream/main` auftaucht (grep im Sync-Workflow signalisiert das): Fork löschen, LXC wieder auf offizielles Image (`IMMICH_VERSION` + kein Override), Obtainium auf offiziellen Immich-Release umstellen.
 
 ## Feature-Branch / Upstream
