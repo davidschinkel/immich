@@ -1,27 +1,26 @@
 # Fork-Infrastruktur: allowDelete-Feature auf Immich-Upstream-Releases
 
-Ziel: Der Feature-Patch (`allow-delete.patch`) wird automatisch auf neue Immich-Releases
-angewendet, getestet und als Server-Image + Android-APK gebaut. Sobald Upstream das Feature
+Ziel: Der Feature-Branch wird automatisch auf den aktuellen Immich-Upstream rebased und auf neue
+Immich-Releases angewendet, getestet und als Server-Image + Android-APK gebaut. Sobald Upstream das Feature
 selbst umsetzt (erkennbar an `allowDelete` in `upstream/main`), kann der Fork abgeschafft werden.
 
 ## Dateien
 
-- `allow-delete.patch` — Feature-Diff (nur handgeschriebener Code; generierter Code wie
-  `open-api/`, `packages/sdk/`, `mobile/generated/`, `server/src/queries/` wird im Build
-  per `mise //:open-api` / `mise //server:sql` neu erzeugt)
-- `../.github/workflows/fork-sync-upstream.yml` — täglich: patch auf `upstream/main` re-applizieren
-  und Branch `feature/partner-delete-permission` neu pushen. Schlägt `git apply` fehl, schlägt der
-  Lauf fehl → Konflikt-Alarm (Upstream hat dieselben Stellen angefasst).
+- `feature/partner-delete-permission` — maßgebliche Quelle des Fork-Features als normale Git-Commits.
+- `../.github/workflows/fork-sync-upstream.yml` — täglich: rebase des Feature-Branches auf
+  `upstream/main`, Drift-Migrations-Codegen und Migrationstest, danach Push. Bei Konflikten stoppt
+  der Lauf; die Konflikte müssen auf dem Feature-Branch manuell gelöst werden.
 - `../.github/workflows/fork-build.yml` — wöchentlich / manuell: neues Upstream-Tag `vX.Y.Z` nehmen,
-  Patch anwenden, Codegen + Server-Unit-Tests + Web-Check, dann Server-Image nach ghcr.io pushen
+  den Diff des Feature-Branches gegen `upstream/main` darauf anwenden, Codegen + Tests ausführen,
+  dann Server-Image nach ghcr.io pushen
   und signierte APK als GitHub-Release veröffentlichen (Obtainium verteilt sie auf den Handys)
 - `docker-compose.override.yml` — Image-Override für den LXC (siehe unten)
 
 ## Setup (einmalig)
 
 1. Diesen Ordner + die beiden Workflow-Dateien auf den **Default-Branch des Forks** committen
-   (geplante Workflows laufen immer vom Default-Branch). Branch `feature/partner-delete-permission`
-   wird vom Sync-Workflow automatisch gepflegt.
+   (geplante Workflows laufen immer vom Default-Branch). Der Sync-Workflow rebased den bereits
+   existierenden Branch `feature/partner-delete-permission`; er legt den Feature-Branch nicht neu an.
 2. Im Fork unter Settings → Secrets anlegen: `ANDROID_KEYSTORE_B64` (base64 des Keystores),
    `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `ANDROID_STORE_PASSWORD`. `GITHUB_TOKEN` reicht
    für den ghcr.io-Push (packages: write ist im Workflow gesetzt).
@@ -44,6 +43,15 @@ braucht ca. 20–40 Minuten, bei wöchentlichem Lauf deutlich innerhalb des Frei
 Optional kann ein Self-Hosted-Runner im LXC laufen (spart Wartezeit und ghcr-Speicher), ist aber
 nicht nötig. ghcr.io: bei öffentlichem Fork sind öffentliche Pakete gratis; alte
 `*-fork`-Tags regelmäßig löschen (nur `fork-latest` behalten), damit der Speicherplatz reicht.
+
+## Schemaänderungen und Upstream-Konflikte
+
+Drift- und Server-Migrationen bleiben normale, geordnete Migrationen. Bei einem Konflikt mit einer
+Upstream-Migration muss der Feature-Branch manuell auf die aktuelle Schema-Version angepasst werden:
+die Drift-Version regulär fortzählen, `mise //mobile:codegen:drift:migration` ausführen und den
+Migrationstest bestehen lassen. Keine reservierte Fantasieversion wie `999` verwenden. Der tägliche
+Sync kann nur konfliktfreie Rebases automatisieren; er stoppt bewusst, wenn Upstream dieselben
+Schema- oder Quellcodebereiche geändert hat.
 
 ## Docker-Images: was wird wirklich gebraucht?
 

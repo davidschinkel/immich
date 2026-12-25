@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: fork-sync-upstream
+  cancel-in-progress: false
+
 jobs:
   sync:
     runs-on: ubuntu-latest
@@ -15,19 +19,34 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Re-apply allow-delete patch on latest upstream main
+      - name: Rebase feature branch onto upstream main
+        env:
+          FEATURE_BRANCH: feature/partner-delete-permission
         run: |
-          cp -r fork-infra /tmp/fork-infra
           git remote add upstream https://github.com/immich-app/immich.git
           git fetch upstream main
-          git checkout -B feature/partner-delete-permission upstream/main
-          git apply /tmp/fork-infra/allow-delete.patch
-          git add -A
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "chore(fork): re-apply allow-delete patch on upstream main" || true
-          git push --force-with-lease origin feature/partner-delete-permission
+          git fetch origin "refs/heads/$FEATURE_BRANCH:refs/remotes/origin/$FEATURE_BRANCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --force-create "$FEATURE_BRANCH" "origin/$FEATURE_BRANCH"
+          git rebase upstream/main
+      - uses: jdx/mise-action@v2
+      - name: Regenerate and test Drift migrations
+        run: |
+          mise install
+          mise //mobile:install
+          mise //mobile:codegen:drift:migration
+          mise //mobile:test -- test/drift/main/migration_test.dart
+          git add mobile/drift_schemas/main
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(fork): regenerate Drift schema after upstream sync"
+          fi
+      - name: Push rebased feature branch
+        env:
+          FEATURE_BRANCH: feature/partner-delete-permission
+        run: git push --force-with-lease origin "$FEATURE_BRANCH"
       - name: Check whether upstream implemented allowDelete
         run: |
-          git fetch upstream main
           if git grep -q "allowDelete" upstream/main -- server/src/dtos/partner.dto.ts server/src/repositories/access.repository.ts server/src/utils/access.ts; then
             echo "::warning::upstream main now contains allowDelete - the fork can likely be retired"
           fi
