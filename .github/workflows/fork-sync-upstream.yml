@@ -64,7 +64,7 @@ jobs:
           fetch-depth: 0
       - name: Rebase feature branch onto upstream main
         env:
-          FEATURE_BRANCH: feature/partner-delete-permission
+          FEATURE_BRANCH: fork/customizations
           UPSTREAM_TAG: ${{ needs.detect-release.outputs.upstream_tag }}
         run: |
           git remote add upstream https://github.com/immich-app/immich.git
@@ -88,7 +88,7 @@ jobs:
           fi
       - name: Push rebased feature branch
         env:
-          FEATURE_BRANCH: feature/partner-delete-permission
+          FEATURE_BRANCH: fork/customizations
           UPSTREAM_TAG: ${{ needs.detect-release.outputs.upstream_tag }}
         run: git push --force-with-lease origin "$FEATURE_BRANCH"
       - name: Check whether upstream implemented allowDelete
