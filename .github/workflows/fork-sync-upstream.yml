@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          persist-credentials: false
+          persist-credentials: true
       - id: resolve
         name: Resolve upstream ref and check whether main is behind
         env:
@@ -55,7 +55,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          persist-credentials: false
+          persist-credentials: true
       - name: Rebase fork main onto upstream, then feature branch onto main
         env:
           FEATURE_BRANCH: fork/customizations
@@ -117,7 +117,7 @@ jobs:
 
   notify-conflict:
     needs: [detect, sync]
-    if: needs.sync.result == 'failure'
+    if: failure()
     runs-on: ubuntu-latest
     permissions:
       issues: write
