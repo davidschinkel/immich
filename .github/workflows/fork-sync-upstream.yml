@@ -5,8 +5,8 @@ on:
     - cron: '0 6 * * *'
   workflow_dispatch:
     inputs:
-      upstream_tag:
-        description: 'Upstream release tag (empty = latest)'
+      upstream_ref:
+        description: 'Upstream ref to sync to (empty = upstream/main)'
         required: false
         default: ''
 
@@ -18,68 +18,59 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  detect-release:
+  detect:
     runs-on: ubuntu-latest
     outputs:
-      upstream_tag: ${{ steps.release.outputs.tag }}
-      sync: ${{ steps.release.outputs.sync }}
+      upstream_sha: ${{ steps.resolve.outputs.sha }}
+      sync: ${{ steps.resolve.outputs.sync }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - id: release
-        name: Check for an unsynced upstream release
+      - id: resolve
+        name: Resolve upstream ref and check whether main is behind
         env:
-          REQUESTED_TAG: ${{ inputs.upstream_tag }}
-        run: |
-          git remote add upstream https://github.com/immich-app/immich.git
-          TAG="$REQUESTED_TAG"
-          if [ -z "$TAG" ]; then
-            TAG=$(git ls-remote --tags --refs upstream 'refs/tags/v*' |
-              awk -F/ '{print $NF}' |
-              grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' |
-              sort -V |
-              tail -n1)
-          fi
-          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::No valid Immich release tag found: $TAG"
-            exit 1
-          fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] ||
-            ! git ls-remote --exit-code origin "refs/tags/fork-sync/$TAG" >/dev/null 2>&1; then
-            echo "sync=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "sync=false" >> "$GITHUB_OUTPUT"
-            echo "Release $TAG has already been synced; no update needed."
-          fi
-
-  sync:
-    needs: detect-release
-    if: needs.detect-release.outputs.sync == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Rebase fork main onto the release tag, then feature branch onto main
-        env:
-          FEATURE_BRANCH: fork/customizations
-          UPSTREAM_TAG: ${{ needs.detect-release.outputs.upstream_tag }}
+          REQUESTED_REF: ${{ inputs.upstream_ref }}
         run: |
           git remote add upstream https://github.com/immich-app/immich.git
           git fetch upstream main --tags
-          git rev-parse "$UPSTREAM_TAG^{commit}" >/dev/null
+          git fetch origin "refs/heads/main:refs/remotes/origin/main"
+          REF="${REQUESTED_REF:-upstream/main}"
+          SHA=$(git rev-parse "$REF^{commit}")
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] ||
+            ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "sync=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "sync=false" >> "$GITHUB_OUTPUT"
+            echo "origin/main already contains $REF; no update needed."
+          fi
+
+  sync:
+    needs: detect
+    if: needs.detect.outputs.sync == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Rebase fork main onto upstream, then feature branch onto main
+        env:
+          FEATURE_BRANCH: fork/customizations
+          UPSTREAM_SHA: ${{ needs.detect.outputs.upstream_sha }}
+        run: |
+          git remote add upstream https://github.com/immich-app/immich.git
+          git fetch upstream main --tags
           git fetch origin "refs/heads/main:refs/remotes/origin/main" "refs/heads/$FEATURE_BRANCH:refs/remotes/origin/$FEATURE_BRANCH"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch --force-create main "origin/main"
-          if git merge-base --is-ancestor "$UPSTREAM_TAG" main; then
-            echo "main already contains $UPSTREAM_TAG; skipping main rebase"
+          if git merge-base --is-ancestor "$UPSTREAM_SHA" main; then
+            echo "main already contains upstream $UPSTREAM_SHA; skipping main rebase"
           else
-            git rebase "$UPSTREAM_TAG"
+            git rebase "$UPSTREAM_SHA"
             git push --force-with-lease origin main
           fi
           git switch --force-create "$FEATURE_BRANCH" "origin/$FEATURE_BRANCH"
@@ -99,36 +90,34 @@ jobs:
       - name: Push rebased feature branch
         env:
           FEATURE_BRANCH: fork/customizations
-          UPSTREAM_TAG: ${{ needs.detect-release.outputs.upstream_tag }}
         run: git push --force-with-lease origin "$FEATURE_BRANCH"
       - name: Check whether upstream implemented allowDelete
         run: |
           if git grep -q "allowDelete" upstream/main -- server/src/dtos/partner.dto.ts server/src/repositories/access.repository.ts server/src/utils/access.ts; then
             echo "::warning::upstream main now contains allowDelete - the fork can likely be retired"
           fi
-      - name: Trigger build for the synced release
+      - name: Trigger build for the synced upstream state
         env:
           GH_TOKEN: ${{ github.token }}
-          UPSTREAM_TAG: ${{ needs.detect-release.outputs.upstream_tag }}
         run: |
           gh api --method POST "repos/$GITHUB_REPOSITORY/dispatches" \
-            -f event_type=upstream-release \
-            -f "client_payload[upstream_tag]=$UPSTREAM_TAG"
-      - name: Mark release as synced
+            -f event_type=upstream-sync
+      - name: Mark upstream state as synced
         env:
-          UPSTREAM_TAG: ${{ needs.detect-release.outputs.upstream_tag }}
+          UPSTREAM_SHA: ${{ needs.detect.outputs.upstream_sha }}
         run: |
-          git tag -f "fork-sync/$UPSTREAM_TAG" "$UPSTREAM_TAG"
-          git push --force origin "refs/tags/fork-sync/$UPSTREAM_TAG"
+          SHORT=$(git rev-parse --short "$UPSTREAM_SHA")
+          git tag -f "fork-sync/$SHORT" "$UPSTREAM_SHA"
+          git push --force origin "refs/tags/fork-sync/$SHORT"
       - name: Prune old sync marker tags (keep newest 5)
         run: |
-          mapfile -t OLD < <(git tag -l 'fork-sync/*' | sort -V | head -n -5)
+          mapfile -t OLD < <(git for-each-ref --sort=-creatordate --format='%(refname:short)' refs/tags/fork-sync/ | tail -n +6)
           if [ "${#OLD[@]}" -gt 0 ]; then
             git push origin --delete "${OLD[@]}"
           fi
 
   notify-conflict:
-    needs: [detect-release, sync]
+    needs: [detect, sync]
     if: needs.sync.result == 'failure'
     runs-on: ubuntu-latest
     permissions:
@@ -137,11 +126,11 @@ jobs:
       - name: Open issue on sync failure
         env:
           GH_TOKEN: ${{ github.token }}
-          UPSTREAM_TAG: ${{ needs.detect-release.outputs.upstream_tag }}
+          UPSTREAM_SHA: ${{ needs.detect.outputs.upstream_sha }}
         run: |
-          TITLE="fork-sync: rebase of fork/customizations failed on $UPSTREAM_TAG"
+          TITLE="fork-sync: rebase of fork/customizations failed on upstream $(git rev-parse --short "$UPSTREAM_SHA")"
           if gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "$TITLE in:title" --jq '.[].title' | grep -qxF "$TITLE"; then
             echo "An open issue for this conflict already exists."
           else
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "The daily fork sync could not rebase \`fork/customizations\` onto \`upstream/main\` for release \`$UPSTREAM_TAG\`. Resolve the conflict locally, rebase the branch onto the current upstream main, regenerate mobile codegen (\`mise //mobile:codegen\`) and force-push the branch."
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "The daily fork sync could not rebase \`fork/customizations\` onto upstream \`$UPSTREAM_SHA\`. Resolve the conflict locally, rebase the branch onto the current upstream main, regenerate mobile codegen (\`mise //mobile:codegen\`) and force-push the branch."
           fi

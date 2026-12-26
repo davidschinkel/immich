@@ -2,11 +2,11 @@ name: fork-build
 
 on:
   repository_dispatch:
-    types: [upstream-release]
+    types: [upstream-sync]
   workflow_dispatch:
     inputs:
-      upstream_tag:
-        description: 'Upstream release tag (empty = latest)'
+      label:
+        description: 'Build label override (empty = date + commit sha of the feature branch)'
         required: false
         default: ''
 
@@ -22,39 +22,29 @@ jobs:
   build:
     runs-on: ubuntu-latest
     outputs:
-      upstream_tag: ${{ steps.meta.outputs.tag }}
+      label: ${{ steps.meta.outputs.label }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - id: meta
-        name: Resolve upstream tag and apply feature branch
+        name: Resolve build label and check out the feature branch
         env:
-          UPSTREAM_TAG: ${{ github.event.client_payload.upstream_tag || inputs.upstream_tag }}
+          LABEL_OVERRIDE: ${{ github.event.client_payload.label || inputs.label }}
           FEATURE_BRANCH: fork/customizations
         run: |
           git remote add upstream https://github.com/immich-app/immich.git
-          git fetch upstream --tags
+          git fetch upstream main --tags
           git fetch origin "refs/heads/main:refs/remotes/origin/main" "refs/heads/$FEATURE_BRANCH:refs/remotes/origin/$FEATURE_BRANCH"
-          TAG="$UPSTREAM_TAG"
-          if [ -z "$TAG" ]; then
-            TAG=$(git ls-remote --tags upstream | sed 's|.*refs/tags/||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          LABEL="$LABEL_OVERRIDE"
+          if [ -z "$LABEL" ]; then
+            LABEL="$(git log -1 --format=%cs "origin/$FEATURE_BRANCH")-$(git rev-parse --short=8 "origin/$FEATURE_BRANCH")"
           fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          git diff --binary origin/main "origin/$FEATURE_BRANCH" \
-            -- i18n mobile open-api packages/sdk server web \
-            ':(exclude)open-api/immich-openapi-specs.json' \
-            ':(exclude)packages/sdk' \
-            ':(exclude)mobile/generated' \
-            ':(exclude)mobile/lib/generated' \
-            ':(exclude)mobile/drift_schemas' \
-            ':(exclude)mobile/test/drift/main/generated' \
-            ':(exclude)server/src/queries' \
-            ':(exclude)server/dist' > /tmp/feature-overlay.patch
-          test -s /tmp/feature-overlay.patch
-          git checkout -B "build/$TAG" "$TAG"
-          git apply /tmp/feature-overlay.patch
+          BASE="$(git merge-base origin/main upstream/main)"
+          echo "label=$LABEL" >> "$GITHUB_OUTPUT"
+          echo "base=$(git describe --tags "$BASE" 2>/dev/null || git rev-parse --short "$BASE")" >> "$GITHUB_OUTPUT"
+          git checkout -B "build/$LABEL" "origin/$FEATURE_BRANCH"
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - name: Install root toolchain
         run: mise install
@@ -74,9 +64,9 @@ jobs:
         with:
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and push patched server image
+      - name: Build and push fork server image
         env:
-          IMAGE_TAG: ${{ steps.meta.outputs.tag }}
+          IMAGE_TAG: ${{ steps.meta.outputs.label }}
         run: |
           docker buildx build --push --platform linux/amd64 \
             -t "ghcr.io/${{ github.repository_owner }}/immich-server:${IMAGE_TAG}-fork" \
@@ -99,9 +89,10 @@ jobs:
       - name: Publish APK release
         env:
           GH_TOKEN: ${{ github.token }}
-          IMAGE_TAG: ${{ steps.meta.outputs.tag }}
+          IMAGE_TAG: ${{ steps.meta.outputs.label }}
+          UPSTREAM_BASE: ${{ steps.meta.outputs.base }}
         run: |
           gh release create "apk-${IMAGE_TAG}-fork" \
-            --title "Immich fork APK (upstream ${IMAGE_TAG})" \
+            --title "Immich fork APK (upstream base ${UPSTREAM_BASE})" \
             --notes "Fork build with custom features (partner delete permission incl. undo, Edit in Google Photos)." \
             mobile/build/app/outputs/flutter-apk/*.apk

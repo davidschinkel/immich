@@ -1,7 +1,7 @@
-# Fork infrastructure: custom features on top of Immich upstream releases
+# Fork infrastructure: custom features on top of Immich upstream main
 
-Goal: the feature branch is automatically rebased onto the current Immich upstream, applied to new
-Immich releases, tested, and built as a server image + Android APK. Once upstream implements the
+Goal: the feature branch is automatically rebased onto the current Immich upstream `main`, tested,
+and built as a server image + Android APK. Once upstream implements the
 feature itself (detectable via `allowDelete` in `upstream/main`), the fork can be retired.
 
 ## Files
@@ -9,29 +9,27 @@ feature itself (detectable via `allowDelete` in `upstream/main`), the fork can b
 - `fork/customizations` — the canonical collection branch for all fork features as normal
   git commits; currently contains `allow partner delete`. The branch contains **only feature code**
   (no `fork-infra/` or workflow files — those live only on `main`).
-- `../.github/workflows/fork-sync-upstream.yml` — daily: checks whether a new stable upstream release
-  is available; only then is the fork `main` rebased onto the release tag first (`main` =
-  release + `fork-infra/`, force-push — branch protection on `main` must allow force-push) and
-  `fork/customizations` onto that `main` (so `main..fork/customizations` is exactly the feature part).
+- `../.github/workflows/fork-sync-upstream.yml` — daily: checks whether `upstream/main` has commits that
+  the fork `main` does not contain yet; only then is the fork `main` rebased onto `upstream/main` first
+  (`main` = upstream main + `fork-infra/`, force-push — branch protection on `main` must allow force-push)
+  and `fork/customizations` onto that `main` (so `main..fork/customizations` is exactly the feature part).
   Afterwards Drift codegen (`codegen:drift:migration` + `codegen:drift:schema`) and the migration test run,
-  regenerated mobile artifacts are committed, and both branches are pushed. Already synced releases are
-  skipped (marker tags `fork-sync/<tag>`; old markers are pruned automatically). `workflow_dispatch`
-  can be started manually at any time with an optional release tag. If a rebase fails, the run stops and
+  regenerated mobile artifacts are committed, and both branches are pushed. Already synced upstream states
+  are skipped (marker tags `fork-sync/<short-sha>`; old markers are pruned automatically). `workflow_dispatch`
+  can be started manually at any time with an optional upstream ref. If a rebase fails, the run stops and
   automatically creates an issue; the conflicts must be resolved manually.
-- `../.github/workflows/fork-build.yml` — starts automatically after a successful release sync or
-  manually via `workflow_dispatch`: takes a new upstream tag `vX.Y.Z`,
-  applies the diff `main..fork/customizations` onto it (generated paths such as
-  `open-api/immich-openapi-specs.json`, `packages/sdk`, `mobile/generated`, `mobile/lib/generated`,
-  `mobile/drift_schemas`, `server/src/queries` are excluded and regenerated via codegen below),
-  runs codegen + tests, then pushes the server image to ghcr.io
-  and publishes the signed APK as a GitHub release (Obtainium distributes it to the phones)
+- `../.github/workflows/fork-build.yml` — starts automatically after a successful sync or
+  manually via `workflow_dispatch`: checks out `fork/customizations` directly (no patch overlay — the
+  branch already contains exactly the fork state), runs codegen + tests, then pushes the server image to
+  ghcr.io as `<label>-fork` + `fork-latest` and publishes the signed APK as GitHub release
+  `apk-<label>-fork`, where `<label>` is `YYYY-MM-DD-<commit-sha>` (Obtainium distributes it to the phones)
 - `docker-compose.override.yml` — image override for the LXC (see below)
 
 ## Setup (one-time)
 
 1. Commit this folder + the two workflow files to the **default branch of the fork**
-   (scheduled workflows always run from the default branch). The sync workflow rebases `main` onto new
-   upstream releases and the already existing branch `fork/customizations` onto `main`; it does not create
+   (scheduled workflows always run from the default branch). The sync workflow rebases `main` onto
+   `upstream/main` and the already existing branch `fork/customizations` onto `main`; it does not create
    any branch. Branch protection on `main` must allow force-push (or be disabled).
 2. Create secrets in the fork under Settings → Secrets and variables → Actions: `ANDROID_KEYSTORE_B64`
    (base64 of the keystore), `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `ANDROID_STORE_PASSWORD`.
@@ -41,10 +39,11 @@ feature itself (detectable via `allowDelete` in `upstream/main`), the fork can b
    and enter `base64 -w0 upload-keystore.jks` as a secret.
 4. On the LXC (tteck installer, compose e.g. in `/opt/immich`): place this
    `docker-compose.override.yml` as `/opt/immich/docker-compose.override.yml`
-   (adjust the GitHub username in the image URL) and set `IMMICH_VERSION=vX.Y.Z`
-   in `.env` so the ML image matches the upstream version. Then `docker compose pull && docker compose up -d`.
+   (adjust the GitHub username in the image URL) and set `IMMICH_VERSION` in `.env`
+   to the nearest upstream release tag of the built base (the APK release title names it, e.g. `v4.0.0`)
+   so the ML image matches, or to `release`. Then `docker compose pull && docker compose up -d`.
 5. Install Obtainium on both Android phones, app source "GitHub Releases" of the fork,
-   watch release tag `apk-vX.Y.Z-fork` → updates are automatic.
+   always track the newest `apk-*-fork` release → updates are automatic.
 
 ## Where do tests/pipelines run?
 
@@ -76,7 +75,7 @@ workflow; tests + APK still come from CI.
 
 ## Retiring the fork
 
-Once the sync workflow reports that `upstream/main` contains `allowDelete` (or the overlay no longer
-applies cleanly because upstream reworked sharing): delete the branch, remove
+Once the sync workflow reports that `upstream/main` contains `allowDelete` (or the rebase conflicts
+pile up because upstream reworked sharing): delete the branch, remove
 `docker-compose.override.yml` from the LXC, set `IMMICH_VERSION=release` in `.env`,
 `docker compose pull && up -d`, switch Obtainium to the official app — done.
