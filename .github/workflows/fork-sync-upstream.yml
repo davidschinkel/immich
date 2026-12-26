@@ -2,13 +2,13 @@ name: fork-sync-upstream
 
 on:
   schedule:
-    - cron: "0 6 * * *"
+    - cron: '0 6 * * *'
   workflow_dispatch:
     inputs:
       upstream_tag:
-        description: "Upstream release tag (empty = latest)"
+        description: 'Upstream release tag (empty = latest)'
         required: false
-        default: ""
+        default: ''
 
 permissions:
   contents: write
@@ -24,9 +24,10 @@ jobs:
       upstream_tag: ${{ steps.release.outputs.tag }}
       sync: ${{ steps.release.outputs.sync }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - id: release
         name: Check for an unsynced upstream release
         env:
@@ -59,9 +60,10 @@ jobs:
     if: needs.detect-release.outputs.sync == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Rebase fork main onto the release tag, then feature branch onto main
         env:
           FEATURE_BRANCH: fork/customizations
@@ -82,7 +84,7 @@ jobs:
           fi
           git switch --force-create "$FEATURE_BRANCH" "origin/$FEATURE_BRANCH"
           git rebase main
-      - uses: jdx/mise-action@v2
+      - uses: jdx/mise-action@2f1a5eb16aec0e6793d6a7e6ec2901969cf93f03 # v2
       - name: Regenerate and test Drift migrations
         run: |
           mise install
