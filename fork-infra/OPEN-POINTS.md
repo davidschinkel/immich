@@ -21,7 +21,7 @@ Issue bei Konflikt). Erst nach dem Merge läuft der neue Workflow — die 3 fehl
 
 - `main` = jeweils letzter Upstream-Release-Tag + `fork-infra/` (Workflows und Doku, **ohne** Feature-Code); wird vom Sync-Workflow auf neue Releases rebased (force-push).
 - `fork/customizations` = `main` + eigene Features, aktuell `b63414f4c` (`allow partner delete` inkl. Undo-Fix); enthält nur Feature-Code, keine Infra-Dateien; wird bei jedem Sync auf den aktuellen `main` rebased.
-- [x] Editor-Feature ("Edit in Google Photos", ehemals `feature/external-editor-google-photos` `83c930f0c`) ist in `fork/customizations` integriert (`2e3ca737c` + Test-Fixes `8beadd635`, inkl. Undo-Fix) — der Build nimmt es automatisch über das Overlay mit. Der alte Feature-Branch kann gelöscht werden.
+- [x] Editor-Feature ("Edit in Google Photos", ehemals `feature/external-editor-google-photos` `83c930f0c`) ist in `fork/customizations` integriert (`2e3ca737c` + Test-Fixes `8beadd635`, inkl. Undo-Fix) — der Build nimmt es automatisch über das Overlay mit. Der alte Feature-Branch `feature/external-editor-google-photos` wurde gelöscht.
 - [ ] Editor-Feature produktiv testen (Emulator: ACTION_EDIT → Google Photos; eigenes Gerät: Galerie-Kopie + `edit_external_*` Toasts).
 
 ## Laufender Betrieb
