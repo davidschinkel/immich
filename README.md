@@ -1,3 +1,10 @@
+> **This is a personal fork of [Immich](https://github.com/immich-app/immich) with custom features** that are not (yet) in upstream:
+>
+> - **Partner delete permission (`allowDelete`)**: a user can allow a sharing partner to delete their photos (server/web/mobile, incl. undo when deleting partner assets). Upstream sharing is feature-frozen (immich-app/immich#12614).
+> - **"Edit in Google Photos"** action in the mobile app (Android): opens the asset in the Google Photos editor via `ACTION_EDIT`.
+>
+> Please **contribute to the original Immich project first** (https://github.com/immich-app/immich) — this fork only exists because these features are currently not accepted upstream. Fork artifacts: server image `ghcr.io/davidschinkel/immich-server:fork-latest`, Android APK via GitHub Releases (`apk-*-fork`). See `fork-infra/README.md` for details.
+
 <p align="center"> 
   <br/>
   <a href="https://opensource.org/license/agpl-v3"><img src="https://img.shields.io/badge/License-AGPL_v3-blue.svg?color=3F51B5&style=for-the-badge&label=License&logoColor=000000&labelColor=ececec" alt="License: AGPLv3"></a>
