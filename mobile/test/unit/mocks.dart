@@ -311,6 +311,7 @@ extension type const PartnerServiceStub(MockPartnerService service) implements S
 
   Future<void> Function() get update =>
       () => service.update(
+        currentUserId: any(named: 'currentUserId'),
         sharedById: any(named: 'sharedById'),
         sharedWithId: any(named: 'sharedWithId'),
         inTimeline: any(named: 'inTimeline'),

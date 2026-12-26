@@ -100,7 +100,7 @@ void main() {
       final sharer = await ctx.newUser();
       await ctx.newPartner(sharedById: sharer.id, sharedWithId: me.id, inTimeline: false);
 
-      await sut.update(sharedById: sharer.id, sharedWithId: me.id, inTimeline: true);
+      await sut.update(currentUserId: me.id, sharedById: sharer.id, sharedWithId: me.id, inTimeline: true);
 
       verify(() => ctx.partnerApi.update(sharer.id, inTimeline: true)).called(1);
       final partner = await ctx.partnerRepository.get(sharedById: sharer.id, sharedWithId: me.id);

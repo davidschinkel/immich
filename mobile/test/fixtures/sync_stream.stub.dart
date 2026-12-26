@@ -36,7 +36,7 @@ abstract final class SyncStreamStub {
 
   static final partnerV1 = SyncEvent(
     type: SyncEntityType.partnerV1,
-    data: SyncPartnerV1(inTimeline: true, sharedById: "1", sharedWithId: "2"),
+    data: SyncPartnerV1(allowDelete: false, inTimeline: true, sharedById: "1", sharedWithId: "2"),
     ack: "3",
   );
   static final partnerDeleteV1 = SyncEvent(
