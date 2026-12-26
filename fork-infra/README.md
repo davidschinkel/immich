@@ -7,16 +7,22 @@ selbst umsetzt (erkennbar an `allowDelete` in `upstream/main`), kann der Fork ab
 ## Dateien
 
 - `fork/customizations` — maßgeblicher Sammel-Branch für alle eigenen Fork-Features als normale
-  Git-Commits; aktuell enthält er `allow partner delete`.
+  Git-Commits; aktuell enthält er `allow partner delete`. Der Branch enthält **nur Feature-Code**
+  (keine `fork-infra/`- oder Workflow-Dateien — die leben nur auf `main`).
 - `../.github/workflows/fork-sync-upstream.yml` — täglich: prüft, ob ein neues stabiles Upstream-Release
-  verfügbar ist; nur dann wird der Feature-Branch auf `upstream/main` rebased, Drift-Codegen und
-  Migrationstest ausgeführt und gepusht. Bereits synchronisierte Releases werden übersprungen.
-  `workflow_dispatch` kann jederzeit manuell mit optionalem Release-Tag gestartet werden. Bei
-  Konflikten stoppt der Lauf; die Konflikte müssen auf dem Feature-Branch manuell gelöst werden.
+  verfügbar ist; nur dann wird der Feature-Branch auf `upstream/main` rebased, Drift-Codegen
+  (`codegen:drift:migration` + `codegen:drift:schema`) und Migrationstest ausgeführt, die
+  regenerierten Mobile-Artefakte committed und alles gepusht. Bereits synchronisierte Releases
+  werden übersprungen (Marker-Tags `fork-sync/<tag>`, alte Marker werden automatisch pruned).
+  `workflow_dispatch` kann jederzeit manuell mit optionalem Release-Tag gestartet werden. Schlägt
+  der Rebase fehl, stoppt der Lauf und legt automatisch ein Issue an; die Konflikte müssen auf dem
+  Feature-Branch manuell gelöst werden.
 - `../.github/workflows/fork-build.yml` — startet nach erfolgreichem Release-Sync automatisch oder
   manuell per `workflow_dispatch`: neues Upstream-Tag `vX.Y.Z` nehmen,
-  den Diff des Feature-Branches gegen `upstream/main` darauf anwenden, Codegen + Tests ausführen,
-  dann Server-Image nach ghcr.io pushen
+  den Diff des Feature-Branches gegen `upstream/main` darauf anwenden (generierte Pfade wie
+  `open-api/immich-openapi-specs.json`, `packages/sdk`, `mobile/generated`, `mobile/lib/generated`,
+  `mobile/drift_schemas`, `server/src/queries` werden ausgenommen und below per Codegen neu erzeugt),
+  Codegen + Tests ausführen, dann Server-Image nach ghcr.io pushen
   und signierte APK als GitHub-Release veröffentlichen (Obtainium verteilt sie auf den Handys)
 - `docker-compose.override.yml` — Image-Override für den LXC (siehe unten)
 
@@ -52,10 +58,11 @@ nicht nötig. ghcr.io: bei öffentlichem Fork sind öffentliche Pakete gratis; a
 
 Drift- und Server-Migrationen bleiben normale, geordnete Migrationen. Bei einem Konflikt mit einer
 Upstream-Migration muss der Feature-Branch manuell auf die aktuelle Schema-Version angepasst werden:
-die Drift-Version regulär fortzählen, `mise //mobile:codegen:drift:migration` ausführen und den
-Migrationstest bestehen lassen. Keine reservierte Fantasieversion wie `999` verwenden. Der tägliche
-Sync kann nur konfliktfreie Rebases automatisieren; er stoppt bewusst, wenn Upstream dieselben
-Schema- oder Quellcodebereiche geändert hat.
+die Drift-Version regulär fortzählen, `mise //mobile:codegen:drift:migration` und
+`mise //mobile:codegen:drift:schema` ausführen und den Migrationstest bestehen lassen. Keine
+reservierte Fantasieversion wie `999` verwenden. Der tägliche Sync kann nur konfliktfreie Rebases
+automatisieren; er stoppt bewusst, wenn Upstream dieselben Schema- oder Quellcodebereiche geändert
+hat, und meldet das als GitHub-Issue.
 
 ## Docker-Images: was wird wirklich gebraucht?
 
