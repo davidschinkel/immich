@@ -76,12 +76,11 @@ jobs:
           git switch --force-create "$FEATURE_BRANCH" "origin/$FEATURE_BRANCH"
           git rebase main
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-      - name: Regenerate and test Drift migrations
+      - name: Regenerate mobile codegen and test Drift migrations
         run: |
           mise install
           mise //mobile:install
-          mise //mobile:codegen:drift:migration
-          mise //mobile:codegen:drift:schema
+          mise //mobile:codegen
           mise //mobile:test -- test/drift/main/migration_test.dart
           git add -A mobile
           if ! git diff --cached --quiet; then

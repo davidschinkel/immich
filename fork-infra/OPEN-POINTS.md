@@ -14,7 +14,7 @@ from this file.
 
 ## Ongoing / permanent
 
-- [ ] Watch the sync workflow (daily 06:00 UTC, on new `upstream/main` commits). If a rebase fails → issue; then rebase `fork/customizations` onto `main` manually, run `mise //mobile:codegen:drift:migration` + `codegen:drift:schema` + migration test (`mise //mobile:test -- test/drift/main/migration_test.dart`).
+- [ ] Watch the sync workflow (daily 06:00 UTC, on new `upstream/main` commits). If a rebase fails → issue; then rebase `fork/customizations` onto `main` manually, run `mise //mobile:codegen` + migration test (`mise //mobile:test -- test/drift/main/migration_test.dart`).
 - [ ] **Never** push `fork/customizations` to immich-app/immich — sharing is feature-frozen (immich-app/immich#12614).
 - [ ] Retire the fork once `allowDelete` appears in `upstream/main` (the sync grep signals it; not there yet): LXC back to the official image, Obtainium to the official release.
 - [ ] Test gaps: no e2e / mobile unit tests for the features (server unit/medium tests are green).

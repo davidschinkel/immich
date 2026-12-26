@@ -13,7 +13,7 @@ feature itself (detectable via `allowDelete` in `upstream/main`), the fork can b
   the fork `main` does not contain yet; only then is the fork `main` rebased onto `upstream/main` first
   (`main` = upstream main + `fork-infra/`, force-push — branch protection on `main` must allow force-push)
   and `fork/customizations` onto that `main` (so `main..fork/customizations` is exactly the feature part).
-  Afterwards Drift codegen (`codegen:drift:migration` + `codegen:drift:schema`) and the migration test run,
+  Afterwards full mobile codegen (`mise //mobile:codegen`) and the Drift migration test run,
   regenerated mobile artifacts are committed, and both branches are pushed. Already synced upstream states
   are skipped (marker tags `fork-sync/<short-sha>`; old markers are pruned automatically). `workflow_dispatch`
   can be started manually at any time with an optional upstream ref. If a rebase fails, the run stops and
@@ -59,8 +59,7 @@ not necessary. ghcr.io: with a public fork, public packages are free; regularly 
 
 Drift and server migrations remain normal, ordered migrations. On a conflict with an
 upstream migration, the feature branch must be manually adjusted to the current schema version:
-count the Drift version up normally, run `mise //mobile:codegen:drift:migration` and
-`mise //mobile:codegen:drift:schema`, and pass the migration test. Do not use a reserved fantasy
+count the Drift version up normally, run `mise //mobile:codegen`, and pass the migration test. Do not use a reserved fantasy
 version like `999`. The daily sync can only automate conflict-free rebases; it deliberately stops
 when upstream has changed the same schema or source areas, and reports that as a GitHub issue.
 
