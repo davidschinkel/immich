@@ -51,6 +51,7 @@ jobs:
       - name: Server dependencies, codegen and build
         run: |
           mise //server:install
+          mise //:plugins
           mise //server:build
           mise //:open-api
           mise //server:sql
