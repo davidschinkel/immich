@@ -31,7 +31,7 @@ jobs:
         name: Resolve upstream tag and apply feature branch
         env:
           UPSTREAM_TAG: ${{ github.event.client_payload.upstream_tag || inputs.upstream_tag }}
-          FEATURE_BRANCH: feature/partner-delete-permission
+          FEATURE_BRANCH: fork/customizations
         run: |
           git remote add upstream https://github.com/immich-app/immich.git
           git fetch upstream --tags

@@ -6,7 +6,8 @@ selbst umsetzt (erkennbar an `allowDelete` in `upstream/main`), kann der Fork ab
 
 ## Dateien
 
-- `feature/partner-delete-permission` — maßgebliche Quelle des Fork-Features als normale Git-Commits.
+- `fork/customizations` — maßgeblicher Sammel-Branch für alle eigenen Fork-Features als normale
+  Git-Commits; aktuell enthält er `allow partner delete`.
 - `../.github/workflows/fork-sync-upstream.yml` — täglich: prüft, ob ein neues stabiles Upstream-Release
   verfügbar ist; nur dann wird der Feature-Branch auf `upstream/main` rebased, Drift-Codegen und
   Migrationstest ausgeführt und gepusht. Bereits synchronisierte Releases werden übersprungen.
@@ -23,7 +24,7 @@ selbst umsetzt (erkennbar an `allowDelete` in `upstream/main`), kann der Fork ab
 
 1. Diesen Ordner + die beiden Workflow-Dateien auf den **Default-Branch des Forks** committen
    (geplante Workflows laufen immer vom Default-Branch). Der Sync-Workflow rebased den bereits
-   existierenden Branch `feature/partner-delete-permission`; er legt den Feature-Branch nicht neu an.
+   existierenden Branch `fork/customizations`; er legt den Feature-Branch nicht neu an.
 2. Im Fork unter Settings → Secrets anlegen: `ANDROID_KEYSTORE_B64` (base64 des Keystores),
    `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `ANDROID_STORE_PASSWORD`. `GITHUB_TOKEN` reicht
    für den ghcr.io-Push (packages: write ist im Workflow gesetzt).
@@ -61,7 +62,7 @@ Schema- oder Quellcodebereiche geändert hat.
 Nur **ein** eigenes Image: `immich-server` (enthält Server + Web-UI, daher ist der Web-Patch
 automatisch inklusive). `immich-machine-learning` und `postgres`/`redis` bleiben die offiziellen
 Images. Wer ghcr.io vermeiden will, baut das Server-Image stattdessen direkt im LXC
-(`git clone` des Forks, Branch `feature/partner-delete-permission`, Codegen via mise,
+(`git clone` des Forks, Branch `fork/customizations`, Codegen via mise,
 `docker compose build` mit build-Kontext) — dann im Build-Workflow nur den Image-Push-Schritt
 weglassen; Tests + APK kommen weiterhin aus CI.
 
