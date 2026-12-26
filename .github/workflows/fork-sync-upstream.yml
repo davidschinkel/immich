@@ -84,7 +84,7 @@ jobs:
           fi
           git switch --force-create "$FEATURE_BRANCH" "origin/$FEATURE_BRANCH"
           git rebase main
-      - uses: jdx/mise-action@2f1a5eb16aec0e6793d6a7e6ec2901969cf93f03 # v2
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - name: Regenerate and test Drift migrations
         run: |
           mise install
