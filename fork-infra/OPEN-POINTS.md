@@ -1,25 +1,25 @@
-# Offene Punkte — Fork-Infrastruktur (aktuell zu tun)
+# Open points — fork infrastructure (currently to do)
 
-Erledigte Punkte (Infra auf `main`, Branch-Protection geprüft, Secrets gesetzt, Editor-Feature in
-`fork/customizations` integriert, alter Editor-Branch gelöscht) wurden aus dieser Datei entfernt.
-PR #1 (`copilot/fork-sync-rebase` → `main`, HEAD `d5fad0920`) enthält den neuen Sync/Build.
+Completed points (infra pushed to `main`, branch protection checked, secrets set, editor feature merged
+into `fork/customizations`, old editor branch deleted) have been removed from this file.
+PR #1 (`copilot/fork-sync-rebase` → `main`, HEAD `74e02aad9`) contains the new sync/build.
 
-## Jetzt zu tun (Reihenfolge)
+## To do now (in order)
 
-1. [ ] **PR #1 mergen** — aktiviert den neuen Sync/Build auf `main`.
-2. [ ] **Ersten `fork-build` manuell starten** (Actions → fork-build → Run workflow, optional `upstream_tag`): validiert Overlay-apply, Codegen, Tests, Image-Push nach ghcr.io, signierte APK als GitHub-Release. Secrets (`ANDROID_KEYSTORE_B64/ALIAS/KEY_PASSWORD/STORE_PASSWORD`) sind gesetzt — verifizieren mit `gh secret list`.
-3. [ ] **LXC**: `fork-infra/docker-compose.override.yml` neben die Compose legen (z. B. `/opt/immich/`), `IMMICH_VERSION=vX.Y.Z` (zum Release-Tag passend) in `.env`, dann `docker compose pull && docker compose up -d`.
-4. [ ] **Obtainium** auf beiden Android-Handys: Quelle = GitHub-Releases des Forks, Tag `apk-vX.Y.Z-fork` beobachten.
-5. [ ] **Produktiver Test** gegen Fork-Image + APK: user2 löscht Foto von user1 (Web + App), Undo-Snackbar auf der Partner-Seite, eigenes Löschverhalten; Editor-Feature auf echtem Gerät (Galerie-Kopie, `ACTION_EDIT` → Google Photos, Toasts).
+1. [ ] **Merge PR #1** — activates the new sync/build on `main`.
+2. [ ] **Start the first `fork-build` manually** (Actions → fork-build → Run workflow, optional `upstream_tag`): validates overlay apply, codegen, tests, image push to ghcr.io, signed APK as GitHub release. Secrets (`ANDROID_KEYSTORE_B64/ALIAS/KEY_PASSWORD/STORE_PASSWORD`) are set — verify with `gh secret list`.
+3. [ ] **LXC**: place `fork-infra/docker-compose.override.yml` next to the compose file (e.g. `/opt/immich/`), set `IMMICH_VERSION=vX.Y.Z` (matching the release tag) in `.env`, then `docker compose pull && docker compose up -d`.
+4. [ ] **Obtainium** on both Android phones: source = GitHub releases of the fork, watch tag `apk-vX.Y.Z-fork`.
+5. [ ] **Productive test** against fork image + APK: user2 deletes a photo of user1 (web + app), undo snackbar on the partner page, own delete behavior; editor feature on a real device (gallery copy, `ACTION_EDIT` → Google Photos, toasts).
 
-## Laufend / dauerhaft
+## Ongoing / permanent
 
-- [ ] Sync beobachten (täglich 06:00 UTC, nur bei neuem stabilen Release-Tag). Schlägt ein Rebase fehl → Issue; dann `fork/customizations` manuell auf `main` rebasen, `mise //mobile:codegen:drift:migration` + `codegen:drift:schema` + Migrationstest (`mise //mobile:test -- test/drift/main/migration_test.dart`).
-- [ ] `fork/customizations` **nie** zu immich-app/immich pushen — Sharing ist feature-freeze (immich-app/immich#12614).
-- [ ] Fork abschaffen, sobald `allowDelete` in `upstream/main` auftaucht (grep im Sync signalisiert; aktuell noch nicht drin): LXC auf offizielles Image, Obtainium auf offiziellen Release.
-- [ ] Testlücken: keine e2e-/Mobile-Unit-Tests für die Features (Server-Unit-/Medium-Tests grün).
+- [ ] Watch the sync workflow (daily 06:00 UTC, only on new stable release tags). If a rebase fails → issue; then rebase `fork/customizations` onto `main` manually, run `mise //mobile:codegen:drift:migration` + `codegen:drift:schema` + migration test (`mise //mobile:test -- test/drift/main/migration_test.dart`).
+- [ ] **Never** push `fork/customizations` to immich-app/immich — sharing is feature-frozen (immich-app/immich#12614).
+- [ ] Retire the fork once `allowDelete` appears in `upstream/main` (the sync grep signals it; not there yet): LXC back to the official image, Obtainium to the official release.
+- [ ] Test gaps: no e2e / mobile unit tests for the features (server unit/medium tests are green).
 
-## Branch-Topologie (Referenz)
+## Branch topology (reference)
 
-- `main` = letzter Upstream-Release-Tag + `fork-infra/`, wird vom Sync pro Release force-pushed (Branch ungeschützt).
-- `fork/customizations` = `main` + Feature-Code (allowDelete inkl. Undo, Edit in Google Photos); Overlay fürs Build = `main..fork/customizations` ohne generierte Pfade.
+- `main` = latest upstream release tag + `fork-infra/`, force-pushed by the sync per release (branch unprotected).
+- `fork/customizations` = `main` + feature code (allowDelete incl. undo, Edit in Google Photos); build overlay = `main..fork/customizations` minus generated paths.

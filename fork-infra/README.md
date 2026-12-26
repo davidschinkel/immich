@@ -1,84 +1,82 @@
-# Fork-Infrastruktur: allowDelete-Feature auf Immich-Upstream-Releases
+# Fork infrastructure: custom features on top of Immich upstream releases
 
-Ziel: Der Feature-Branch wird automatisch auf den aktuellen Immich-Upstream rebased und auf neue
-Immich-Releases angewendet, getestet und als Server-Image + Android-APK gebaut. Sobald Upstream das Feature
-selbst umsetzt (erkennbar an `allowDelete` in `upstream/main`), kann der Fork abgeschafft werden.
+Goal: the feature branch is automatically rebased onto the current Immich upstream, applied to new
+Immich releases, tested, and built as a server image + Android APK. Once upstream implements the
+feature itself (detectable via `allowDelete` in `upstream/main`), the fork can be retired.
 
-## Dateien
+## Files
 
-- `fork/customizations` — maßgeblicher Sammel-Branch für alle eigenen Fork-Features als normale
-  Git-Commits; aktuell enthält er `allow partner delete`. Der Branch enthält **nur Feature-Code**
-  (keine `fork-infra/`- oder Workflow-Dateien — die leben nur auf `main`).
-- `../.github/workflows/fork-sync-upstream.yml` — täglich: prüft, ob ein neues stabiles Upstream-Release
-  verfügbar ist; nur dann wird zuerst der Fork-`main` auf den Release-Tag rebased (`main` =
-  Release + `fork-infra/`, force-push — Branch-Protection auf `main` muss force-push erlauben) und
-  danach `fork/customizations` auf diesen `main` (damit ist `main..fork/customizations` exakt der
-  Feature-Teil). Anschließend Drift-Codegen (`codegen:drift:migration` + `codegen:drift:schema`)
-  und Migrationstest, regenerierte Mobile-Artefakte committen, beide Branches pushen. Bereits
-  synchronisierte Releases werden übersprungen (Marker-Tags `fork-sync/<tag>`, alte Marker werden
-  automatisch pruned). `workflow_dispatch` kann jederzeit manuell mit optionalem Release-Tag
-  gestartet werden. Schlägt ein Rebase fehl, stoppt der Lauf und legt automatisch ein Issue an;
-  die Konflikte müssen manuell gelöst werden.
-- `../.github/workflows/fork-build.yml` — startet nach erfolgreichem Release-Sync automatisch oder
-  manuell per `workflow_dispatch`: neues Upstream-Tag `vX.Y.Z` nehmen,
-  den Diff `main..fork/customizations` darauf anwenden (generierte Pfade wie
+- `fork/customizations` — the canonical collection branch for all fork features as normal
+  git commits; currently contains `allow partner delete`. The branch contains **only feature code**
+  (no `fork-infra/` or workflow files — those live only on `main`).
+- `../.github/workflows/fork-sync-upstream.yml` — daily: checks whether a new stable upstream release
+  is available; only then is the fork `main` rebased onto the release tag first (`main` =
+  release + `fork-infra/`, force-push — branch protection on `main` must allow force-push) and
+  `fork/customizations` onto that `main` (so `main..fork/customizations` is exactly the feature part).
+  Afterwards Drift codegen (`codegen:drift:migration` + `codegen:drift:schema`) and the migration test run,
+  regenerated mobile artifacts are committed, and both branches are pushed. Already synced releases are
+  skipped (marker tags `fork-sync/<tag>`; old markers are pruned automatically). `workflow_dispatch`
+  can be started manually at any time with an optional release tag. If a rebase fails, the run stops and
+  automatically creates an issue; the conflicts must be resolved manually.
+- `../.github/workflows/fork-build.yml` — starts automatically after a successful release sync or
+  manually via `workflow_dispatch`: takes a new upstream tag `vX.Y.Z`,
+  applies the diff `main..fork/customizations` onto it (generated paths such as
   `open-api/immich-openapi-specs.json`, `packages/sdk`, `mobile/generated`, `mobile/lib/generated`,
-  `mobile/drift_schemas`, `server/src/queries` werden ausgenommen und below per Codegen neu erzeugt),
-  Codegen + Tests ausführen, dann Server-Image nach ghcr.io pushen
-  und signierte APK als GitHub-Release veröffentlichen (Obtainium verteilt sie auf den Handys)
-- `docker-compose.override.yml` — Image-Override für den LXC (siehe unten)
+  `mobile/drift_schemas`, `server/src/queries` are excluded and regenerated via codegen below),
+  runs codegen + tests, then pushes the server image to ghcr.io
+  and publishes the signed APK as a GitHub release (Obtainium distributes it to the phones)
+- `docker-compose.override.yml` — image override for the LXC (see below)
 
-## Setup (einmalig)
+## Setup (one-time)
 
-1. Diesen Ordner + die beiden Workflow-Dateien auf den **Default-Branch des Forks** committen
-   (geplante Workflows laufen immer vom Default-Branch). Der Sync-Workflow rebased `main` auf neue
-   Upstream-Releases und den bereits existierenden Branch `fork/customizations` auf `main`; er legt
-   keinen Branch neu an. Branch-Protection auf `main` muss force-push erlauben (oder deaktiviert sein).
-2. Im Fork unter Settings → Secrets anlegen: `ANDROID_KEYSTORE_B64` (base64 des Keystores),
-   `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `ANDROID_STORE_PASSWORD`. `GITHUB_TOKEN` reicht
-   für den ghcr.io-Push (packages: write ist im Workflow gesetzt).
-3. Keystore lokal einmal anlegen:
+1. Commit this folder + the two workflow files to the **default branch of the fork**
+   (scheduled workflows always run from the default branch). The sync workflow rebases `main` onto new
+   upstream releases and the already existing branch `fork/customizations` onto `main`; it does not create
+   any branch. Branch protection on `main` must allow force-push (or be disabled).
+2. Create secrets in the fork under Settings → Secrets and variables → Actions: `ANDROID_KEYSTORE_B64`
+   (base64 of the keystore), `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `ANDROID_STORE_PASSWORD`.
+   `GITHUB_TOKEN` is enough for the ghcr.io push (`packages: write` is set in the workflow).
+3. Create the keystore locally once:
    `keytool -genkeypair -v -keystore upload-keystore.jks -alias immich-fork -keyalg RSA -keysize 2048 -validity 10000`
-   und `base64 -w0 upload-keystore.jks` als Secret eintragen.
-4. Auf dem LXC (tteck-Installer, Compose liegt z. B. in `/opt/immich`): diese
-   `docker-compose.override.yml` als `/opt/immich/docker-compose.override.yml` ablegen
-   (GitHub-Usernamen in der Image-URL anpassen) und in der `.env` `IMMICH_VERSION=vX.Y.Z`
-   setzen, damit das ML-Image zur Upstream-Version passt. Danach `docker compose pull && docker compose up -d`.
-5. Auf beiden Android-Handys Obtainium installieren, App-Quelle „GitHub Releases" des Forks,
-   Release-Tag `apk-vX.Y.Z-fork` beobachten → Updates automatisch.
+   and enter `base64 -w0 upload-keystore.jks` as a secret.
+4. On the LXC (tteck installer, compose e.g. in `/opt/immich`): place this
+   `docker-compose.override.yml` as `/opt/immich/docker-compose.override.yml`
+   (adjust the GitHub username in the image URL) and set `IMMICH_VERSION=vX.Y.Z`
+   in `.env` so the ML image matches the upstream version. Then `docker compose pull && docker compose up -d`.
+5. Install Obtainium on both Android phones, app source "GitHub Releases" of the fork,
+   watch release tag `apk-vX.Y.Z-fork` → updates are automatic.
 
-## Wo laufen Tests/Pipelines?
+## Where do tests/pipelines run?
 
-Auf GitHub Actions (GitHubs eigene Runner) — es wird nichts selbst gehostet. Öffentlicher Fork:
-komplett gratis. Privater Fork: 2.000 Minuten/Monat gratis, ein Build (Server-Image + APK + Tests)
-braucht ca. 20–40 Minuten; Builds laufen nur nach einem neuen Release-Sync oder manuell.
+On GitHub Actions (GitHub's own runners) — nothing is self-hosted. Public fork:
+completely free. Private fork: 2,000 minutes/month free; one build (server image + APK + tests)
+takes about 20–40 minutes; builds only run after a new release sync or manually.
 
-Optional kann ein Self-Hosted-Runner im LXC laufen (spart Wartezeit und ghcr-Speicher), ist aber
-nicht nötig. ghcr.io: bei öffentlichem Fork sind öffentliche Pakete gratis; alte
-`*-fork`-Tags regelmäßig löschen (nur `fork-latest` behalten), damit der Speicherplatz reicht.
+Optionally a self-hosted runner can run in the LXC (saves waiting time and ghcr storage), but it is
+not necessary. ghcr.io: with a public fork, public packages are free; regularly delete old
+`*-fork` tags (keep only `fork-latest`) so storage stays within limits.
 
-## Schemaänderungen und Upstream-Konflikte
+## Schema changes and upstream conflicts
 
-Drift- und Server-Migrationen bleiben normale, geordnete Migrationen. Bei einem Konflikt mit einer
-Upstream-Migration muss der Feature-Branch manuell auf die aktuelle Schema-Version angepasst werden:
-die Drift-Version regulär fortzählen, `mise //mobile:codegen:drift:migration` und
-`mise //mobile:codegen:drift:schema` ausführen und den Migrationstest bestehen lassen. Keine
-reservierte Fantasieversion wie `999` verwenden. Der tägliche Sync kann nur konfliktfreie Rebases
-automatisieren; er stoppt bewusst, wenn Upstream dieselben Schema- oder Quellcodebereiche geändert
-hat, und meldet das als GitHub-Issue.
+Drift and server migrations remain normal, ordered migrations. On a conflict with an
+upstream migration, the feature branch must be manually adjusted to the current schema version:
+count the Drift version up normally, run `mise //mobile:codegen:drift:migration` and
+`mise //mobile:codegen:drift:schema`, and pass the migration test. Do not use a reserved fantasy
+version like `999`. The daily sync can only automate conflict-free rebases; it deliberately stops
+when upstream has changed the same schema or source areas, and reports that as a GitHub issue.
 
-## Docker-Images: was wird wirklich gebraucht?
+## Docker images: what is actually needed?
 
-Nur **ein** eigenes Image: `immich-server` (enthält Server + Web-UI, daher ist der Web-Patch
-automatisch inklusive). `immich-machine-learning` und `postgres`/`redis` bleiben die offiziellen
-Images. Wer ghcr.io vermeiden will, baut das Server-Image stattdessen direkt im LXC
-(`git clone` des Forks, Branch `fork/customizations`, Codegen via mise,
-`docker compose build` mit build-Kontext) — dann im Build-Workflow nur den Image-Push-Schritt
-weglassen; Tests + APK kommen weiterhin aus CI.
+Only **one** custom image: `immich-server` (contains server + web UI, so the web patch is
+automatically included). `immich-machine-learning` and `postgres`/`redis` remain the official
+images. To avoid ghcr.io, build the server image directly in the LXC instead
+(`git clone` of the fork, branch `fork/customizations`, codegen via mise,
+`docker compose build` with build context) — then just remove the image-push step from the build
+workflow; tests + APK still come from CI.
 
-## Fork abschaffen
+## Retiring the fork
 
-Sobald der Sync-Workflow meldet, dass `upstream/main` `allowDelete` enthält (oder der Patch
-nicht mehr cleanly appliziert, weil Upstream das Sharing umgebaut hat): Branch löschen,
-`docker-compose.override.yml` im LXC entfernen, `IMMICH_VERSION=release` in der `.env`,
-`docker compose pull && up -d`, in Obtainium auf die offizielle App umstellen — fertig.
+Once the sync workflow reports that `upstream/main` contains `allowDelete` (or the overlay no longer
+applies cleanly because upstream reworked sharing): delete the branch, remove
+`docker-compose.override.yml` from the LXC, set `IMMICH_VERSION=release` in `.env`,
+`docker compose pull && up -d`, switch Obtainium to the official app — done.
