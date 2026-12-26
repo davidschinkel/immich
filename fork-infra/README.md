@@ -10,16 +10,18 @@ selbst umsetzt (erkennbar an `allowDelete` in `upstream/main`), kann der Fork ab
   Git-Commits; aktuell enthält er `allow partner delete`. Der Branch enthält **nur Feature-Code**
   (keine `fork-infra/`- oder Workflow-Dateien — die leben nur auf `main`).
 - `../.github/workflows/fork-sync-upstream.yml` — täglich: prüft, ob ein neues stabiles Upstream-Release
-  verfügbar ist; nur dann wird der Feature-Branch auf `upstream/main` rebased, Drift-Codegen
-  (`codegen:drift:migration` + `codegen:drift:schema`) und Migrationstest ausgeführt, die
-  regenerierten Mobile-Artefakte committed und alles gepusht. Bereits synchronisierte Releases
-  werden übersprungen (Marker-Tags `fork-sync/<tag>`, alte Marker werden automatisch pruned).
-  `workflow_dispatch` kann jederzeit manuell mit optionalem Release-Tag gestartet werden. Schlägt
-  der Rebase fehl, stoppt der Lauf und legt automatisch ein Issue an; die Konflikte müssen auf dem
-  Feature-Branch manuell gelöst werden.
+  verfügbar ist; nur dann wird zuerst der Fork-`main` auf den Release-Tag rebased (`main` =
+  Release + `fork-infra/`, force-push — Branch-Protection auf `main` muss force-push erlauben) und
+  danach `fork/customizations` auf diesen `main` (damit ist `main..fork/customizations` exakt der
+  Feature-Teil). Anschließend Drift-Codegen (`codegen:drift:migration` + `codegen:drift:schema`)
+  und Migrationstest, regenerierte Mobile-Artefakte committen, beide Branches pushen. Bereits
+  synchronisierte Releases werden übersprungen (Marker-Tags `fork-sync/<tag>`, alte Marker werden
+  automatisch pruned). `workflow_dispatch` kann jederzeit manuell mit optionalem Release-Tag
+  gestartet werden. Schlägt ein Rebase fehl, stoppt der Lauf und legt automatisch ein Issue an;
+  die Konflikte müssen manuell gelöst werden.
 - `../.github/workflows/fork-build.yml` — startet nach erfolgreichem Release-Sync automatisch oder
   manuell per `workflow_dispatch`: neues Upstream-Tag `vX.Y.Z` nehmen,
-  den Diff des Feature-Branches gegen `upstream/main` darauf anwenden (generierte Pfade wie
+  den Diff `main..fork/customizations` darauf anwenden (generierte Pfade wie
   `open-api/immich-openapi-specs.json`, `packages/sdk`, `mobile/generated`, `mobile/lib/generated`,
   `mobile/drift_schemas`, `server/src/queries` werden ausgenommen und below per Codegen neu erzeugt),
   Codegen + Tests ausführen, dann Server-Image nach ghcr.io pushen
@@ -29,8 +31,9 @@ selbst umsetzt (erkennbar an `allowDelete` in `upstream/main`), kann der Fork ab
 ## Setup (einmalig)
 
 1. Diesen Ordner + die beiden Workflow-Dateien auf den **Default-Branch des Forks** committen
-   (geplante Workflows laufen immer vom Default-Branch). Der Sync-Workflow rebased den bereits
-   existierenden Branch `fork/customizations`; er legt den Feature-Branch nicht neu an.
+   (geplante Workflows laufen immer vom Default-Branch). Der Sync-Workflow rebased `main` auf neue
+   Upstream-Releases und den bereits existierenden Branch `fork/customizations` auf `main`; er legt
+   keinen Branch neu an. Branch-Protection auf `main` muss force-push erlauben (oder deaktiviert sein).
 2. Im Fork unter Settings → Secrets anlegen: `ANDROID_KEYSTORE_B64` (base64 des Keystores),
    `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `ANDROID_STORE_PASSWORD`. `GITHUB_TOKEN` reicht
    für den ghcr.io-Push (packages: write ist im Workflow gesetzt).

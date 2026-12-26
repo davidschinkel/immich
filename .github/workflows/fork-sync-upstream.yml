@@ -62,7 +62,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Rebase feature branch onto upstream main
+      - name: Rebase fork main onto the release tag, then feature branch onto main
         env:
           FEATURE_BRANCH: fork/customizations
           UPSTREAM_TAG: ${{ needs.detect-release.outputs.upstream_tag }}
@@ -70,11 +70,18 @@ jobs:
           git remote add upstream https://github.com/immich-app/immich.git
           git fetch upstream main --tags
           git rev-parse "$UPSTREAM_TAG^{commit}" >/dev/null
-          git fetch origin "refs/heads/$FEATURE_BRANCH:refs/remotes/origin/$FEATURE_BRANCH"
+          git fetch origin "refs/heads/main:refs/remotes/origin/main" "refs/heads/$FEATURE_BRANCH:refs/remotes/origin/$FEATURE_BRANCH"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --force-create main "origin/main"
+          if git merge-base --is-ancestor "$UPSTREAM_TAG" main; then
+            echo "main already contains $UPSTREAM_TAG; skipping main rebase"
+          else
+            git rebase "$UPSTREAM_TAG"
+            git push --force-with-lease origin main
+          fi
           git switch --force-create "$FEATURE_BRANCH" "origin/$FEATURE_BRANCH"
-          git rebase upstream/main
+          git rebase main
       - uses: jdx/mise-action@v2
       - name: Regenerate and test Drift migrations
         run: |

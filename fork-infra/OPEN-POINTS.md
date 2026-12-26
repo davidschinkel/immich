@@ -15,14 +15,14 @@ Feature-Branches liegen ebenfalls auf dem Fork. Erledigte Punkte abgehakt.
 
 ## Branches im Fork
 
-- `main` = upstream + `fork-infra/` (Workflows und Doku) — **ohne** Feature-Code.
-- `fork/customizations` = maßgeblicher Sammel-Branch für eigene Features (Server/Web/Mobile), aktuell inklusive `allow partner delete`; enthält nur Feature-Code, keine Infra-Dateien; wird nur bei einem neuen Immich-Release oder manuellem Start auf `upstream/main` rebased.
+- `main` = jeweils letzter Upstream-Release-Tag + `fork-infra/` (Workflows und Doku, **ohne** Feature-Code); wird vom Sync-Workflow auf neue Releases rebased (force-push — Branch-Protection auf `main` muss force-push erlauben).
+- `fork/customizations` = `main` + eigene Features (Server/Web/Mobile), aktuell inklusive `allow partner delete`; enthält nur Feature-Code, keine Infra-Dateien; wird bei jedem Sync auf den aktuellen `main` rebased.
 - `feature/external-editor-google-photos` = "Edit in Google Photos" in der Mobile-App (separater Feature-Branch). **Noch nicht im Build-Workflow enthalten** — bei Bedarf erst auf `fork/customizations` rebasen/mergen.
 - [ ] Editor-Feature in den Fork-Build aufnehmen, sobald es produktiv laufen soll: Änderungen in `feature/external-editor-google-photos` auf `fork/customizations` rebasen und integrieren.
 
 ## Laufender Betrieb
 
-- [ ] Sync-Workflow beobachten: er prüft täglich neue Releases, synced aber nur neue Release-Tags; manuell lässt er sich jederzeit starten. Schlägt der Rebase fehl, legt der Workflow automatisch ein Issue an. Bei Rebase-Konflikten den Feature-Branch manuell auf den aktuellen Upstream rebasen; danach Drift-Codegen (`mise //mobile:codegen:drift:migration` + `mise //mobile:codegen:drift:schema`) und Migrationstest ausführen.
+- [ ] Sync-Workflow beobachten: er prüft täglich neue Releases, synced aber nur neue Release-Tags; dabei rebased er zuerst `main` auf den Release-Tag, dann `fork/customizations` auf `main`; manuell lässt er sich jederzeit starten. Schlägt ein Rebase fehl, legt der Workflow automatisch ein Issue an. Bei Rebase-Konflikten `fork/customizations` manuell auf den aktuellen `main` rebasen; danach Drift-Codegen (`mise //mobile:codegen:drift:migration` + `mise //mobile:codegen:drift:schema`) und Migrationstest ausführen.
 - [ ] Drift-Schema-Versionen bei echten Schemaänderungen fortlaufend vergeben und Snapshot neu erzeugen; keine künstlich hohe Versionsnummer verwenden.
 - [ ] Der Build-Workflow erzeugt den Feature-Diff direkt aus `fork/customizations`; keine Patch-Datei manuell pflegen.
 - [ ] Fork abschaffen, sobald `allowDelete` in `upstream/main` auftaucht (grep im Sync-Workflow signalisiert das): Fork löschen, LXC wieder auf offizielles Image (`IMMICH_VERSION` + kein Override), Obtainium auf offiziellen Immich-Release umstellen.
