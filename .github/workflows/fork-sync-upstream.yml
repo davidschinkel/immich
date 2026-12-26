@@ -81,10 +81,11 @@ jobs:
           mise install
           mise //mobile:install
           mise //mobile:codegen:drift:migration
+          mise //mobile:codegen:drift:schema
           mise //mobile:test -- test/drift/main/migration_test.dart
-          git add mobile/drift_schemas/main
+          git add -A mobile
           if ! git diff --cached --quiet; then
-            git commit -m "chore(fork): regenerate Drift schema after upstream sync"
+            git commit -m "chore(fork): regenerate mobile codegen after upstream sync"
           fi
       - name: Push rebased feature branch
         env:
@@ -110,3 +111,28 @@ jobs:
         run: |
           git tag -f "fork-sync/$UPSTREAM_TAG" "$UPSTREAM_TAG"
           git push --force origin "refs/tags/fork-sync/$UPSTREAM_TAG"
+      - name: Prune old sync marker tags (keep newest 5)
+        run: |
+          mapfile -t OLD < <(git tag -l 'fork-sync/*' | sort -V | head -n -5)
+          if [ "${#OLD[@]}" -gt 0 ]; then
+            git push origin --delete "${OLD[@]}"
+          fi
+
+  notify-conflict:
+    needs: [detect-release, sync]
+    if: needs.sync.result == 'failure'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open issue on sync failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_TAG: ${{ needs.detect-release.outputs.upstream_tag }}
+        run: |
+          TITLE="fork-sync: rebase of fork/customizations failed on $UPSTREAM_TAG"
+          if gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "$TITLE in:title" --jq '.[].title' | grep -qxF "$TITLE"; then
+            echo "An open issue for this conflict already exists."
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "The daily fork sync could not rebase \`fork/customizations\` onto \`upstream/main\` for release \`$UPSTREAM_TAG\`. Resolve the conflict locally, rebase the branch onto the current upstream main, regenerate mobile codegen (\`mise //mobile:codegen\`) and force-push the branch."
+          fi
