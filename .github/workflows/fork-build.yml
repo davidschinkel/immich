@@ -1,8 +1,8 @@
 name: fork-build
 
 on:
-  schedule:
-    - cron: "0 8 * * 0"
+  repository_dispatch:
+    types: [upstream-release]
   workflow_dispatch:
     inputs:
       upstream_tag:
@@ -30,7 +30,7 @@ jobs:
       - id: meta
         name: Resolve upstream tag and apply feature branch
         env:
-          UPSTREAM_TAG: ${{ inputs.upstream_tag }}
+          UPSTREAM_TAG: ${{ github.event.client_payload.upstream_tag || inputs.upstream_tag }}
           FEATURE_BRANCH: feature/partner-delete-permission
         run: |
           git remote add upstream https://github.com/immich-app/immich.git

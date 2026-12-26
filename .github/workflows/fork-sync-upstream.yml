@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "0 6 * * *"
   workflow_dispatch:
+    inputs:
+      upstream_tag:
+        description: "Upstream release tag (empty = latest)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -13,7 +18,45 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  detect-release:
+    runs-on: ubuntu-latest
+    outputs:
+      upstream_tag: ${{ steps.release.outputs.tag }}
+      sync: ${{ steps.release.outputs.sync }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: release
+        name: Check for an unsynced upstream release
+        env:
+          REQUESTED_TAG: ${{ inputs.upstream_tag }}
+        run: |
+          git remote add upstream https://github.com/immich-app/immich.git
+          TAG="$REQUESTED_TAG"
+          if [ -z "$TAG" ]; then
+            TAG=$(git ls-remote --tags --refs upstream 'refs/tags/v*' |
+              awk -F/ '{print $NF}' |
+              grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' |
+              sort -V |
+              tail -n1)
+          fi
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::No valid Immich release tag found: $TAG"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] ||
+            ! git ls-remote --exit-code origin "refs/tags/fork-sync/$TAG" >/dev/null 2>&1; then
+            echo "sync=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "sync=false" >> "$GITHUB_OUTPUT"
+            echo "Release $TAG has already been synced; no update needed."
+          fi
+
   sync:
+    needs: detect-release
+    if: needs.detect-release.outputs.sync == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,9 +65,11 @@ jobs:
       - name: Rebase feature branch onto upstream main
         env:
           FEATURE_BRANCH: feature/partner-delete-permission
+          UPSTREAM_TAG: ${{ needs.detect-release.outputs.upstream_tag }}
         run: |
           git remote add upstream https://github.com/immich-app/immich.git
-          git fetch upstream main
+          git fetch upstream main --tags
+          git rev-parse "$UPSTREAM_TAG^{commit}" >/dev/null
           git fetch origin "refs/heads/$FEATURE_BRANCH:refs/remotes/origin/$FEATURE_BRANCH"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -44,9 +89,24 @@ jobs:
       - name: Push rebased feature branch
         env:
           FEATURE_BRANCH: feature/partner-delete-permission
+          UPSTREAM_TAG: ${{ needs.detect-release.outputs.upstream_tag }}
         run: git push --force-with-lease origin "$FEATURE_BRANCH"
       - name: Check whether upstream implemented allowDelete
         run: |
           if git grep -q "allowDelete" upstream/main -- server/src/dtos/partner.dto.ts server/src/repositories/access.repository.ts server/src/utils/access.ts; then
             echo "::warning::upstream main now contains allowDelete - the fork can likely be retired"
           fi
+      - name: Trigger build for the synced release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_TAG: ${{ needs.detect-release.outputs.upstream_tag }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/dispatches" \
+            -f event_type=upstream-release \
+            -f "client_payload[upstream_tag]=$UPSTREAM_TAG"
+      - name: Mark release as synced
+        env:
+          UPSTREAM_TAG: ${{ needs.detect-release.outputs.upstream_tag }}
+        run: |
+          git tag -f "fork-sync/$UPSTREAM_TAG" "$UPSTREAM_TAG"
+          git push --force origin "refs/tags/fork-sync/$UPSTREAM_TAG"
