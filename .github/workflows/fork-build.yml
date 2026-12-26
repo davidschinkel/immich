@@ -55,7 +55,7 @@ jobs:
           test -s /tmp/feature-overlay.patch
           git checkout -B "build/$TAG" "$TAG"
           git apply /tmp/feature-overlay.patch
-      - uses: jdx/mise-action@2f1a5eb16aec0e6793d6a7e6ec2901969cf93f03 # v2
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - name: Install root toolchain
         run: mise install
       - name: Server dependencies, codegen and build
@@ -75,9 +75,11 @@ jobs:
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and push patched server image
+        env:
+          IMAGE_TAG: ${{ steps.meta.outputs.tag }}
         run: |
           docker buildx build --push --platform linux/amd64 \
-            -t "ghcr.io/${{ github.repository_owner }}/immich-server:${{ steps.meta.outputs.tag }}-fork" \
+            -t "ghcr.io/${{ github.repository_owner }}/immich-server:${IMAGE_TAG}-fork" \
             -t "ghcr.io/${{ github.repository_owner }}/immich-server:fork-latest" \
             -f server/Dockerfile .
       - name: Build signed Android APK
@@ -97,8 +99,9 @@ jobs:
       - name: Publish APK release
         env:
           GH_TOKEN: ${{ github.token }}
+          IMAGE_TAG: ${{ steps.meta.outputs.tag }}
         run: |
-          gh release create "apk-${{ steps.meta.outputs.tag }}-fork" \
-            --title "Immich fork APK (upstream ${{ steps.meta.outputs.tag }})" \
+          gh release create "apk-${IMAGE_TAG}-fork" \
+            --title "Immich fork APK (upstream ${IMAGE_TAG})" \
             --notes "Fork build with custom features (partner delete permission incl. undo, Edit in Google Photos)." \
             mobile/build/app/outputs/flutter-apk/*.apk
