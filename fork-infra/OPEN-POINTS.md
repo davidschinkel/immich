@@ -1,31 +1,36 @@
 # Offene Punkte — Fork-Infrastruktur (allowDelete + Editor-Feature)
 
-Stand: Infra ist auf dem **Default-Branch `main` des Forks** gepusht (`05bab7171`),
-Feature-Branches liegen ebenfalls auf dem Fork. Erledigte Punkte abgehakt.
+Stand: PR #1 (`copilot/fork-sync-rebase` → `main`, HEAD `fd3dffd986`, 5 Commits) ist **offen** und
+enthält den neuen Sync/Build (Rebase über Fork-`main`, Overlay aus Branch-Diff, Drift-Codegen,
+Issue bei Konflikt). Erst nach dem Merge läuft der neue Workflow — die 3 fehlgeschlagenen Sync-Runs
+(24.–26.12., schedule) liefen noch mit der alten Workflow-Version von `main` und sind obsolet.
 
 ## Setup / Inbetriebnahme
 
-- [x] Infra auf den **Default-Branch des Forks** pushen (`.github/workflows/fork-*.yml` + `fork-infra/`) — erledigt: `git push origin fork-infra:main` (`05bab7171` auf `main` von `davidschinkel/immich`). Geplante Workflows laufen dort.
+- [x] Infra auf den **Default-Branch `main` des Forks** gepusht (`05bab7171`, `7a1f8e3b7`). Geplante Workflows laufen dort.
 - [x] Image-Owner in `fork-infra/docker-compose.override.yml` geprüft: `ghcr.io/davidschinkel/immich-server:fork-latest` — passt zu `github.com/davidschinkel/immich`.
-- [ ] Keystore anlegen (`keytool -genkeypair ... -alias immich-fork`) + 4 Secrets im Fork setzen (Settings → Secrets → Actions): `ANDROID_KEYSTORE_B64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `ANDROID_STORE_PASSWORD`.
-- [ ] Erstlauf manuell starten: Workflow `fork-build.yml` → "Run workflow" (`workflow_dispatch`) mit `upstream_tag` (z. B. aktuelles Release) — validiert Patch-apply, Tests, Image-Push, APK-Release.
-- [ ] LXC: `docker-compose.override.yml` neben die bestehende Compose legen (z. B. `/opt/immich/`), `IMMICH_VERSION=vX.Y.Z` in `.env` setzen (ML-Image), dann `docker compose pull && docker compose up -d`.
-- [ ] Beide Android-Handys: Obtainium installieren, App auf GitHub-Release `apk-<tag>-fork` zeigen lassen (Auto-Update).
-- [ ] Erster produktiver Test: user2 löscht Foto von user1 (Web + APK), eigener Papierkorb-Verhalten gegenprüfen.
+- [x] Force-Push auf `main` möglich: Branch ist **nicht geschützt** (API geprüft) — Voraussetzung für den Sync-Rebase von `main`.
+- [ ] **PR #1 mergen** (`fd3dffd986`) — aktiviert den neuen Sync/Build auf `main`.
+- [ ] Keystore anlegen (`keytool -genkeypair ... -alias immich-fork`) + 4 Secrets im Fork setzen (Settings → Secrets → Actions): `ANDROID_KEYSTORE_B64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `ANDROID_STORE_PASSWORD`. **Geprüft: aktuell keine Secrets im Repo.** Ohne Secrets schlägt der APK-Schritt im Build fehl.
+- [ ] Erstlauf manuell starten: Workflow `fork-build` → "Run workflow" (`workflow_dispatch`, optional `upstream_tag`) — validiert Overlay-apply, Codegen, Tests, Image-Push, APK-Release. **Bisher 0 Build-Runs**, es existiert noch kein ghcr.io-Image und kein APK-Release.
+- [ ] LXC: `docker-compose.override.yml` neben die bestehende Compose legen (z. B. `/opt/immich/`), `IMMICH_VERSION=vX.Y.Z` in `.env` setzen (ML-Image zur Upstream-Version), dann `docker compose pull && docker compose up -d`. Erst sinnvoll, sobald das erste Fork-Image auf ghcr.io liegt.
+- [ ] Beide Android-Handys: Obtainium installieren, App-Quelle „GitHub Releases" des Forks, Release-Tag `apk-vX.Y.Z-fork` beobachten → Auto-Update.
+- [ ] Erster produktiver Test gegen Fork-Image + APK: user2 löscht Foto von user1 (Web + App), Undo-Snackbar auf der Partner-Seite, eigenes Löschverhalten gegenprüfen. (Im lokalen Dev-Stack + Emulator bereits getestet.)
 
 ## Branches im Fork
 
-- `main` = jeweils letzter Upstream-Release-Tag + `fork-infra/` (Workflows und Doku, **ohne** Feature-Code); wird vom Sync-Workflow auf neue Releases rebased (force-push — Branch-Protection auf `main` muss force-push erlauben).
-- `fork/customizations` = `main` + eigene Features (Server/Web/Mobile), aktuell inklusive `allow partner delete`; enthält nur Feature-Code, keine Infra-Dateien; wird bei jedem Sync auf den aktuellen `main` rebased.
-- `feature/external-editor-google-photos` = "Edit in Google Photos" in der Mobile-App (separater Feature-Branch). **Noch nicht im Build-Workflow enthalten** — bei Bedarf erst auf `fork/customizations` rebasen/mergen.
-- [ ] Editor-Feature in den Fork-Build aufnehmen, sobald es produktiv laufen soll: Änderungen in `feature/external-editor-google-photos` auf `fork/customizations` rebasen und integrieren.
+- `main` = jeweils letzter Upstream-Release-Tag + `fork-infra/` (Workflows und Doku, **ohne** Feature-Code); wird vom Sync-Workflow auf neue Releases rebased (force-push).
+- `fork/customizations` = `main` + eigene Features, aktuell `b63414f4c` (`allow partner delete` inkl. Undo-Fix); enthält nur Feature-Code, keine Infra-Dateien; wird bei jedem Sync auf den aktuellen `main` rebased.
+- `feature/external-editor-google-photos` = "Edit in Google Photos" in der Mobile-App (separater Feature-Branch, Stand `83c930f0c`, basiert auf älterem Partner-Branch `e49df530e` — **ohne** Undo-Fix). Noch nicht im Build enthalten.
+- [ ] Editor-Feature in den Fork-Build aufnehmen, sobald es produktiv laufen soll: `feature/external-editor-google-photos` zuerst auf aktuellen `main` rebasen (Undo-Fix mitnehmen), dann in `fork/customizations` integrieren.
 
 ## Laufender Betrieb
 
-- [ ] Sync-Workflow beobachten: er prüft täglich neue Releases, synced aber nur neue Release-Tags; dabei rebased er zuerst `main` auf den Release-Tag, dann `fork/customizations` auf `main`; manuell lässt er sich jederzeit starten. Schlägt ein Rebase fehl, legt der Workflow automatisch ein Issue an. Bei Rebase-Konflikten `fork/customizations` manuell auf den aktuellen `main` rebasen; danach Drift-Codegen (`mise //mobile:codegen:drift:migration` + `mise //mobile:codegen:drift:schema`) und Migrationstest ausführen.
+- [ ] Sync-Workflow beobachten (täglich 06:00 UTC, nur bei neuem stabilen Release-Tag; Marker-Tags `fork-sync/<tag>` verhindern Doppel-Sync, alte Marker werden gepraint). Nach PR-Merge erster Lauf mit neuem Workflow beobachten. Schlägt ein Rebase fehl → automatisches Issue.
+- [ ] Bei Rebase-Konflikt: `fork/customizations` manuell auf aktuellen `main` rebasen; danach `mise //mobile:codegen:drift:migration` + `mise //mobile:codegen:drift:schema` und Migrationstest (`mise //mobile:test -- test/drift/main/migration_test.dart`).
 - [ ] Drift-Schema-Versionen bei echten Schemaänderungen fortlaufend vergeben und Snapshot neu erzeugen; keine künstlich hohe Versionsnummer verwenden.
-- [ ] Der Build-Workflow erzeugt den Feature-Diff direkt aus `fork/customizations`; keine Patch-Datei manuell pflegen.
-- [ ] Fork abschaffen, sobald `allowDelete` in `upstream/main` auftaucht (grep im Sync-Workflow signalisiert das): Fork löschen, LXC wieder auf offizielles Image (`IMMICH_VERSION` + kein Override), Obtainium auf offiziellen Immich-Release umstellen.
+- [x] Build-Workflow erzeugt das Overlay direkt aus `main..fork/customizations` (generierte Pfade exkludiert, werden per Codegen neu erzeugt); keine Patch-Datei manuell pflegen.
+- [ ] Fork abschaffen, sobald `allowDelete` in `upstream/main` auftaucht (grep im Sync-Workflow signalisiert das; aktuell noch nicht drin): Fork löschen, LXC wieder auf offizielles Image (`IMMICH_VERSION` + kein Override), Obtainium auf offiziellen Immich-Release umstellen.
 
 ## Feature-Branch / Upstream
 
