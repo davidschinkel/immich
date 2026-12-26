@@ -36,7 +36,7 @@ jobs:
         run: |
           git remote add upstream https://github.com/immich-app/immich.git
           git fetch upstream main --tags
-          git fetch origin "refs/heads/main:refs/remotes/origin/main" "refs/heads/$FEATURE_BRANCH:refs/remotes/origin/$FEATURE_BRANCH"
+          git fetch origin "+refs/heads/main:refs/remotes/origin/main" "+refs/heads/$FEATURE_BRANCH:refs/remotes/origin/$FEATURE_BRANCH"
           LABEL="$LABEL_OVERRIDE"
           if [ -z "$LABEL" ]; then
             LABEL="$(git log -1 --format=%cs "origin/$FEATURE_BRANCH")-$(git rev-parse --short=8 "origin/$FEATURE_BRANCH")"

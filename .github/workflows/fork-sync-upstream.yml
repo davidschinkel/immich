@@ -35,7 +35,7 @@ jobs:
         run: |
           git remote add upstream https://github.com/immich-app/immich.git
           git fetch upstream main --tags
-          git fetch origin "refs/heads/main:refs/remotes/origin/main"
+          git fetch origin "+refs/heads/main:refs/remotes/origin/main"
           REF="${REQUESTED_REF:-upstream/main}"
           SHA=$(git rev-parse "$REF^{commit}")
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
@@ -63,7 +63,7 @@ jobs:
         run: |
           git remote add upstream https://github.com/immich-app/immich.git
           git fetch upstream main --tags
-          git fetch origin "refs/heads/main:refs/remotes/origin/main" "refs/heads/$FEATURE_BRANCH:refs/remotes/origin/$FEATURE_BRANCH"
+          git fetch origin "+refs/heads/main:refs/remotes/origin/main" "+refs/heads/$FEATURE_BRANCH:refs/remotes/origin/$FEATURE_BRANCH"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch --force-create main "origin/main"
