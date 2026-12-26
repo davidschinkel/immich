@@ -43,7 +43,7 @@ jobs:
           fi
           BASE="$(git merge-base origin/main upstream/main)"
           echo "label=$LABEL" >> "$GITHUB_OUTPUT"
-          echo "base=$(git describe --tags "$BASE" 2>/dev/null || git rev-parse --short "$BASE")" >> "$GITHUB_OUTPUT"
+          echo "base=$(git describe --tags --match 'v*' "$BASE" 2>/dev/null || git rev-parse --short "$BASE")" >> "$GITHUB_OUTPUT"
           git checkout -B "build/$LABEL" "origin/$FEATURE_BRANCH"
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - name: Install root toolchain
