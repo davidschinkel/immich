@@ -91,9 +91,11 @@ jobs:
       - name: Publish APK release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           IMAGE_TAG: ${{ steps.meta.outputs.label }}
           UPSTREAM_BASE: ${{ steps.meta.outputs.base }}
         run: |
+          gh release delete "apk-${IMAGE_TAG}-fork" --yes 2>/dev/null || true
           gh release create "apk-${IMAGE_TAG}-fork" \
             --title "Immich fork APK (upstream base ${UPSTREAM_BASE})" \
             --notes "Fork build with custom features (partner delete permission incl. undo, Edit in Google Photos)." \
