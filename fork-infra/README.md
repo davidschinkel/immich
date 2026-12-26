@@ -7,10 +7,13 @@ selbst umsetzt (erkennbar an `allowDelete` in `upstream/main`), kann der Fork ab
 ## Dateien
 
 - `feature/partner-delete-permission` — maßgebliche Quelle des Fork-Features als normale Git-Commits.
-- `../.github/workflows/fork-sync-upstream.yml` — täglich: rebase des Feature-Branches auf
-  `upstream/main`, Drift-Migrations-Codegen und Migrationstest, danach Push. Bei Konflikten stoppt
-  der Lauf; die Konflikte müssen auf dem Feature-Branch manuell gelöst werden.
-- `../.github/workflows/fork-build.yml` — wöchentlich / manuell: neues Upstream-Tag `vX.Y.Z` nehmen,
+- `../.github/workflows/fork-sync-upstream.yml` — täglich: prüft, ob ein neues stabiles Upstream-Release
+  verfügbar ist; nur dann wird der Feature-Branch auf `upstream/main` rebased, Drift-Codegen und
+  Migrationstest ausgeführt und gepusht. Bereits synchronisierte Releases werden übersprungen.
+  `workflow_dispatch` kann jederzeit manuell mit optionalem Release-Tag gestartet werden. Bei
+  Konflikten stoppt der Lauf; die Konflikte müssen auf dem Feature-Branch manuell gelöst werden.
+- `../.github/workflows/fork-build.yml` — startet nach erfolgreichem Release-Sync automatisch oder
+  manuell per `workflow_dispatch`: neues Upstream-Tag `vX.Y.Z` nehmen,
   den Diff des Feature-Branches gegen `upstream/main` darauf anwenden, Codegen + Tests ausführen,
   dann Server-Image nach ghcr.io pushen
   und signierte APK als GitHub-Release veröffentlichen (Obtainium verteilt sie auf den Handys)
@@ -38,7 +41,7 @@ selbst umsetzt (erkennbar an `allowDelete` in `upstream/main`), kann der Fork ab
 
 Auf GitHub Actions (GitHubs eigene Runner) — es wird nichts selbst gehostet. Öffentlicher Fork:
 komplett gratis. Privater Fork: 2.000 Minuten/Monat gratis, ein Build (Server-Image + APK + Tests)
-braucht ca. 20–40 Minuten, bei wöchentlichem Lauf deutlich innerhalb des Freikontingents.
+braucht ca. 20–40 Minuten; Builds laufen nur nach einem neuen Release-Sync oder manuell.
 
 Optional kann ein Self-Hosted-Runner im LXC laufen (spart Wartezeit und ghcr-Speicher), ist aber
 nicht nötig. ghcr.io: bei öffentlichem Fork sind öffentliche Pakete gratis; alte
