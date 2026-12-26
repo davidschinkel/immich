@@ -60,7 +60,8 @@ export class PartnerService extends BaseService {
     const asOwner = await this.partnerRepository.get({ sharedById: auth.user.id, sharedWithId: otherUserId });
     const asReceiver = await this.partnerRepository.get({ sharedById: otherUserId, sharedWithId: auth.user.id });
 
-    if (!asOwner && !asReceiver) {
+    const existing = asOwner ?? asReceiver;
+    if (!existing || !existing.sharedBy || !existing.sharedWith) {
       throw new BadRequestException('Not found or no partner.update access');
     }
 
@@ -71,7 +72,7 @@ export class PartnerService extends BaseService {
       throw new BadRequestException('Only the receiver can update inTimeline');
     }
 
-    let entity = asOwner ?? asReceiver!;
+    let entity = existing as Partner;
     let direction = asOwner ? SharingDirection.SharedBy : SharingDirection.SharedWith;
     if (asOwner && dto.allowDelete !== undefined) {
       entity = await this.partnerRepository.update(
