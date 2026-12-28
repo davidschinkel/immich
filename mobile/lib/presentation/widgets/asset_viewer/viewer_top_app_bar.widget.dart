@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/data/store.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/models/user.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/datetime_extensions.dart';
 import 'package:immich_mobile/presentation/actions/action.widget.dart';
@@ -15,9 +16,12 @@ import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart'
 import 'package:immich_mobile/providers/infrastructure/asset_viewer/asset.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/current_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/user.provider.dart';
 import 'package:immich_mobile/providers/routes.provider.dart';
+import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/utils/timezone.dart';
+import 'package:immich_mobile/widgets/common/user_circle_avatar.dart';
 import 'package:immich_ui/immich_ui.dart';
 
 class ViewerTopAppBar extends ConsumerWidget implements PreferredSizeWidget {
@@ -46,6 +50,10 @@ class ViewerTopAppBar extends ConsumerWidget implements PreferredSizeWidget {
         ref.watch(assetViewerProvider.select((s) => s.backgroundOpacity)) * (showingControls ? 1 : 0);
 
     final originalTheme = context.themeData;
+
+    final currentUserId = ref.watch(currentUserProvider)?.id;
+    final remoteAsset = asset is RemoteAsset ? asset : null;
+    final showOwnerAvatar = remoteAsset != null && currentUserId != null && remoteAsset.ownerId != currentUserId;
 
     final actions = <Widget>[
       if (asset.isMotionPhoto) const MotionPhotoActionButton(iconOnly: true),
@@ -99,7 +107,13 @@ class ViewerTopAppBar extends ConsumerWidget implements PreferredSizeWidget {
                   data: context.themeData.copyWith(iconTheme: const IconThemeData(size: 22, color: Colors.white)),
                   child: NavigationToolbar(
                     centerMiddle: true,
-                    leading: const _AppBarBackButton(),
+                    leading: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const _AppBarBackButton(),
+                        if (showOwnerAvatar) _OwnerAvatar(ownerId: remoteAsset.ownerId),
+                      ],
+                    ),
                     middle: showingDetails ? null : _AssetInfoTitle(asset: asset),
                     trailing: !showingDetails && !isReadonlyModeEnabled
                         ? ImmichColorOverride(
@@ -141,6 +155,29 @@ class _AppBarBackButton extends ConsumerWidget {
       ),
       onPressed: context.maybePop,
       child: const Icon(Icons.arrow_back_rounded),
+    );
+  }
+}
+
+class _OwnerAvatar extends ConsumerWidget {
+  final String ownerId;
+
+  const _OwnerAvatar({required this.ownerId});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final userStream = ref.watch(userServiceProvider).watch(ownerId);
+
+    return StreamBuilder<User?>(
+      stream: userStream,
+      builder: (context, snapshot) {
+        final owner = snapshot.data;
+        if (owner == null) {
+          return const SizedBox.shrink();
+        }
+
+        return UserCircleAvatar.fromUser(user: owner, size: 24, hasBorder: false, opacity: 1);
+      },
     );
   }
 }

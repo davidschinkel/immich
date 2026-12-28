@@ -1,12 +1,14 @@
 <script lang="ts">
   import ActionMenuItem from '#lib/components/ActionMenuItem.svelte';
   import LoadingDots from '#lib/components/LoadingDots.svelte';
+  import UserAvatar from '#lib/components/shared-components/UserAvatar.svelte';
   import ButtonContextMenu from '#lib/components/shared-components/context-menu/ButtonContextMenu.svelte';
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import { languageManager } from '#lib/managers/language-manager.svelte.ts';
-  import { createPreloadedQuery } from '#lib/queries/client.ts';
+  import { createPreloadedQuery, createQuery } from '#lib/queries/client.ts';
   import { getPublicConfigQuery } from '#lib/queries/config-public.query.ts';
+  import { getUserQuery } from '#lib/queries/user.query.ts';
   import { getAlbumAssetActions } from '#lib/services/album.service.ts';
   import { getGlobalActions } from '#lib/services/app.service.ts';
   import { getAssetActions } from '#lib/services/asset.service.ts';
@@ -48,6 +50,11 @@
   }: Props = $props();
 
   const isOwner = $derived(authManager.authenticated && asset.ownerId === authManager.user.id);
+  const sharedLink = getSharedLink();
+  const owner = createQuery(() => ({
+    ...getUserQuery(asset.ownerId),
+    enabled: !sharedLink && !isOwner,
+  }));
 
   const { Cast } = $derived(getGlobalActions($t));
 
@@ -68,7 +75,6 @@
 
   const Actions = $derived(getAssetActions($t, { ...asset, stackPrimaryAssetId: stack?.primaryAssetId }, album));
   const StackActions = $derived(getStackActions($t, stack, asset));
-  const sharedLink = getSharedLink();
 </script>
 
 <CommandPaletteDefaultProvider name={$t('assets')} actions={withoutIcons([Close, Cast, ...Object.values(Actions)])} />
@@ -77,8 +83,11 @@
   class="relative isolate flex h-16 place-items-center justify-between px-3 drop-shadow-[0_0_1px_rgba(0,0,0,0.4)] transition-transform duration-200"
 >
   <div class="pointer-events-none absolute inset-x-0 top-0 -z-10 h-24 bg-black/40 mask-smoothstep-to-bottom"></div>
-  <div class="dark pointer-events-auto">
+  <div class="dark pointer-events-auto flex items-center gap-2">
     <ActionButton action={Close} />
+    {#if !sharedLink && !isOwner && owner.data}
+      <UserAvatar user={owner.data} size="sm" />
+    {/if}
   </div>
 
   <div
