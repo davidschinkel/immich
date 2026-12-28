@@ -30,7 +30,7 @@ class ExternalEditorApiImpl(context: Context) : ImmichPlugin(), ExternalEditorAp
     }
     val intent = Intent(Intent.ACTION_EDIT).apply {
       setDataAndType(uri, "image/*")
-      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     packageName?.let { intent.setPackage(it) }
     pendingResult = callback
@@ -38,6 +38,21 @@ class ExternalEditorApiImpl(context: Context) : ImmichPlugin(), ExternalEditorAp
       pendingResult = null
       callback(Result.failure(FlutterError("NO_EDITOR", "No app can handle ACTION_EDIT", null)))
     }
+  }
+
+  override fun deleteContentUri(contentUri: String, callback: (Result<Boolean>) -> Unit) {
+    val uri = try {
+      contentUri.toUri()
+    } catch (e: Exception) {
+      callback(Result.failure(FlutterError("INVALID_URI", contentUri, null)))
+      return
+    }
+    val deleted = try {
+      ctx.contentResolver.delete(uri, null, null) > 0
+    } catch (e: Exception) {
+      false
+    }
+    callback(Result.success(deleted))
   }
 
   private fun launch(activity: Activity, intent: Intent): Boolean {

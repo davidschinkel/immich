@@ -13,4 +13,7 @@ import 'package:pigeon/pigeon.dart';
 abstract class ExternalEditorApi {
   @async
   bool openExternalEditor(String contentUri, String? packageName);
+
+  @async
+  bool deleteContentUri(String contentUri);
 }

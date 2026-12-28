@@ -13,12 +13,11 @@ import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
 import 'package:immich_mobile/repositories/asset_media.repository.dart';
 import 'package:immich_mobile/repositories/file_media.repository.dart';
 import 'package:immich_mobile/utils/error_handler.dart';
-import 'package:photo_manager/photo_manager.dart';
 
 final _stateProvider = Provider.family.autoDispose<RemoteAsset?, ActionSource>((ref, source) {
-  final assets = ref.watch(ownedAssetsActionProvider(source));
-  return assets.where((asset) => asset.isEditable).singleOrNull;
-}, dependencies: [ownedAssetsActionProvider]);
+  final assets = ref.watch(assetsActionProvider(source));
+  return assets.remote().where((asset) => asset.hasRemote && asset.isEditable).singleOrNull;
+}, dependencies: [assetsActionProvider]);
 
 class EditExternalAction extends AssetActionBuilder {
   const EditExternalAction({required super.source});
@@ -45,6 +44,7 @@ class EditExternalAction extends AssetActionBuilder {
     final mediaRepository = ref.read(assetMediaRepositoryProvider);
     final l10n = context.t;
     StagedFile? staged;
+    String? stagedUri;
     try {
       staged = await mediaRepository.stageOriginalForExternalEdit(asset);
       if (staged == null) {
@@ -59,23 +59,23 @@ class EditExternalAction extends AssetActionBuilder {
         unawaited(Future.value(toastService.error(l10n.scaffold_body_error_occurred)));
         return;
       }
+      stagedUri = 'content://media/external/images/media/${entity.id}';
 
-      final saved = await ExternalEditorApi().openExternalEditor(
-        'content://media/external/images/media/${entity.id}',
-        'com.google.android.apps.photos',
-      );
+      final saved = await ExternalEditorApi().openExternalEditor(stagedUri, 'com.google.android.apps.photos');
       if (!context.mounted) {
         return;
       }
       if (saved) {
         unawaited(Future.value(toastService.success(l10n.edit_external_saved)));
       } else {
-        await PhotoManager.editor.deleteWithIds([entity.id]);
         unawaited(Future.value(toastService.success(l10n.edit_external_no_changes)));
       }
     } catch (error, stack) {
       handleError(error, stack: stack, description: 'Failed to open the external editor for the asset');
     } finally {
+      if (stagedUri != null) {
+        await ExternalEditorApi().deleteContentUri(stagedUri).catchError((_) => false);
+      }
       if (staged != null) {
         await mediaRepository.cleanupStagedFile(staged);
       }

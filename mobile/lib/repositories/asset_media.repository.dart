@@ -19,6 +19,7 @@ import 'package:immich_mobile/utils/image_url_builder.dart';
 import 'package:logging/logging.dart';
 import 'package:openapi/api.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:photo_manager/photo_manager.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -264,8 +265,39 @@ class AssetMediaRepository {
     );
   }
 
-  Future<StagedFile?> stageOriginalForExternalEdit(BaseAsset asset) {
-    return _getOriginalShareFile(asset, displayName: _getOriginalShareFilename(asset), onProgress: (_) {});
+  Future<StagedFile?> stageOriginalForExternalEdit(BaseAsset asset) async {
+    final displayName = _getOriginalShareFilename(asset);
+    final stagingDir = Directory(p.join((await getTemporaryDirectory()).path, 'external_edit'));
+    await stagingDir.create(recursive: true);
+    final stagedFile = File(p.join(stagingDir.path, displayName));
+
+    final localId = asset.localId;
+    if (localId != null && !asset.isEdited) {
+      final file = await _storageRepository.getFileForAsset(localId);
+      if (file == null) {
+        _log.warning("Local original file not found for external edit: $asset");
+        return null;
+      }
+      await file.copy(stagedFile.path);
+      return (file: stagedFile, tempEntity: stagedFile, displayName: displayName);
+    }
+
+    final remoteId = asset.remoteId;
+    if (remoteId == null) {
+      _log.warning("Asset has no remote ID for external edit: $asset");
+      return null;
+    }
+
+    final downloaded = await _getRemoteOriginalShareFile(asset, remoteId, displayName: displayName, onProgress: (_) {});
+    if (downloaded == null) {
+      return null;
+    }
+    await downloaded.file.copy(stagedFile.path);
+    final downloadedTemp = downloaded.tempEntity;
+    if (downloadedTemp != null) {
+      await cleanupTempFiles([downloadedTemp]);
+    }
+    return (file: stagedFile, tempEntity: stagedFile, displayName: displayName);
   }
 
   Future<void> cleanupStagedFile(StagedFile staged) async {
