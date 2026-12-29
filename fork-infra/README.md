@@ -7,7 +7,9 @@ feature itself (detectable via `allowDelete` in `upstream/main`), the fork can b
 ## Files
 
 - `fork/customizations` — the canonical collection branch for all fork features as normal
-  git commits; currently contains `allow partner delete`. The branch contains **only feature code**
+  git commits; currently contains `allow partner delete`, `Edit in Google Photos` (original kept, no
+  delete prompt on close, partner photos editable via a copy), and the owner avatar in the asset
+  viewer. The branch contains **only feature code**
   (no `fork-infra/` or workflow files — those live only on `main`).
 - `../.github/workflows/fork-sync-upstream.yml` — daily: checks whether `upstream/main` has commits that
   the fork `main` does not contain yet; only then is the fork `main` rebased onto `upstream/main` first

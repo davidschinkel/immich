@@ -1,7 +1,8 @@
 > **This is a personal fork of [Immich](https://github.com/immich-app/immich) with custom features** that are not (yet) in upstream:
 >
 > - **Partner delete permission (`allowDelete`)**: a user can allow a sharing partner to delete their photos (server/web/mobile, incl. undo when deleting partner assets). Upstream sharing is feature-frozen (immich-app/immich#12614).
-> - **"Edit in Google Photos"** action in the mobile app (Android): opens the asset in the Google Photos editor via `ACTION_EDIT`.
+> - **"Edit in Google Photos"** action in the mobile app (Android): opens the asset in the Google Photos editor via `ACTION_EDIT` and saves the result as a copy — the original is kept, closing the editor does not prompt to delete, and partner photos can be edited too (the editor works on a copy owned by the editing user).
+- **Owner avatar in the asset viewer** (web + mobile): in the full-screen viewer, the owner's avatar is shown next to the back/close button when the photo is not owned by the current user (e.g. a partner's photo).
 >
 > Please **contribute to the original Immich project first** (https://github.com/immich-app/immich) — this fork only exists because these features are currently not accepted upstream. Fork artifacts: server image `ghcr.io/davidschinkel/immich-server:fork-latest`, Android APK via GitHub Releases (`apk-*-fork`). See `fork-infra/README.md` for details.
 
