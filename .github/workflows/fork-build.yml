@@ -85,8 +85,8 @@ jobs:
           mise install
           mise //mobile:install
           mise //mobile:codegen
-          echo "$ANDROID_KEYSTORE_B64" | base64 -d > android/app/upload-keystore.jks
-          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n' "$ANDROID_STORE_PASSWORD" "$ANDROID_KEY_PASSWORD" "$ANDROID_KEY_ALIAS" > android/key.properties
+          echo "$ANDROID_KEYSTORE_B64" | base64 -d > android/key.jks
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=../key.jks\n' "$ANDROID_STORE_PASSWORD" "$ANDROID_KEY_PASSWORD" "$ANDROID_KEY_ALIAS" > android/key.properties
           mise exec -- flutter build apk --release --split-per-abi
       - name: Publish APK release
         env:
